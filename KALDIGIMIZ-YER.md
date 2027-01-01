@@ -260,6 +260,10 @@ kapaniyor; nokta ekrani yalnizca gercek STM32 IR kontrol kartiyla aciliyor
 uretici bekliyor). Dugmenin baslat/gizle/geri-getir akisi VM'de E425 log ile
 dogrulandi; nokta ekraninin uctan uca testi GERCEK HNC tahtada yapilacak.
 VM servertool'daki yamali multitouch_hw_service.dll (.bak yedekli) zararsiz.
+Tema tamamlama (2027.01.01): duyuru WebBrowser yerine MarqueePanel sprite
+blit (metin bir kez bitmap, 33ms adim, IE sureci yok); sifre paneline cam
+kenarligi (Paint) + acilista 10 karelik kayma animasyonu; baslik
+"Tahta Kilitli". VM 1944'te duyuru testi ile dogrulandi.
 
 - Not: eski "karar penceresi (Kilit Ekranda Goster / Belgelere Kaydet / ...)"
   maddesi gecersiz; dosyalar OTOMATIK oturum kullanicisinin Belgeler'ine kaydedilir,

@@ -161,6 +161,11 @@ Public Class Form1
     Private _arkaPlanMod As Integer = 0
     ' Hava durumu efektleri (kar/yagmur/firtina/gunes): sprite tabanli, dusuk FPS.
     Private WithEvents TimerHavaEfekti As New Timer()
+    Private WithEvents TimerPanelAnim As New Timer()
+    Private _animBaslangicTop As Integer = 0
+    Private _animHedefTop As Integer = 0
+    Private _animAdim As Integer = 0
+    Private _animToplam As Integer = 10
     Private _animasyonKapali As Boolean = False
     Private _efektTip As Integer = 0
     Private _efektIlklendi As Boolean = False
@@ -189,7 +194,7 @@ Public Class Form1
     Private WithEvents LblShutdownCountdown As New Label()
     Private WithEvents BtnShutdownNow As New Button()
 
-    Private WithEvents WbMarquee As New WebBrowser()
+    Private WithEvents WbMarquee As New MarqueePanel()
     Private WithEvents PcbDuyuru As New PictureBox()
     Private WithEvents PcbDosya As New PictureBox()
     Private WithEvents BtnGelenDosyalar As New Button()
@@ -262,6 +267,105 @@ Public Class Form1
         Public Property MinSicaklik As Double
         Public Property Kod As Integer
     End Class
+    ' Kayan yazi paneli: metin bir kez bitmap'e render edilir, timer ile blit kaydirilir.
+    ' WebBrowser (IE) sureci acilmaz; RAM ve CPU dostu. Sarmal (wrap) dongu.
+    Private Class MarqueePanel
+        Inherits Panel
+        Private _bmp As Bitmap = Nothing
+        Private _offset As Integer = 0
+        Private _metin As String = ""
+        Private WithEvents _timer As New Timer()
+
+        Public Sub New()
+            DoubleBuffered = True
+            BackColor = Color.Black
+            _timer.Interval = 33
+            AddHandler _timer.Tick, AddressOf TimerTick
+        End Sub
+
+        Public Sub MetinAyarla(t As String)
+            _metin = If(t, "")
+            YenidenKur()
+        End Sub
+
+        Protected Overrides Sub OnResize(e As EventArgs)
+            MyBase.OnResize(e)
+            If _metin <> "" Then YenidenKur()
+        End Sub
+
+        Private Sub YenidenKur()
+            If _bmp IsNot Nothing Then
+                Dim eski As Bitmap = _bmp
+                _bmp = Nothing
+                eski.Dispose()
+            End If
+            _offset = 0
+            If _metin = "" OrElse Me.Width <= 0 OrElse Me.Height <= 0 Then
+                _timer.Stop()
+                Invalidate()
+                Return
+            End If
+            Dim fontPt As Single = CSng(Math.Min(28, Math.Max(12, Me.Height * 0.4)))
+            Using f As New Font("Segoe UI Emoji", fontPt, FontStyle.Bold)
+                Using g0 As Graphics = Me.CreateGraphics()
+                    Dim olcu As SizeF = g0.MeasureString(_metin & "   ", f)
+                    Dim metinW As Integer = Math.Max(10, CInt(Math.Ceiling(olcu.Width)))
+                    Dim toplam As Integer = Me.Width + metinW + 40
+                    _bmp = New Bitmap(toplam, Me.Height)
+                    Using g As Graphics = Graphics.FromImage(_bmp)
+                        g.Clear(Color.Black)
+                        g.TextRenderingHint = Drawing.Text.TextRenderingHint.AntiAlias
+                        Using br As New SolidBrush(Color.Yellow)
+                            Using sf As New StringFormat() With {.Alignment = StringAlignment.Near, .LineAlignment = StringAlignment.Center, .FormatFlags = StringFormatFlags.NoWrap}
+                                g.DrawString(_metin & "   ", f, br, New RectangleF(Me.Width, 0, metinW, Me.Height), sf)
+                            End Using
+                        End Using
+                    End Using
+                End Using
+            End Using
+            _timer.Start()
+            Invalidate()
+        End Sub
+
+        Private Sub TimerTick(sender As Object, e As EventArgs)
+            If _bmp Is Nothing Then
+                _timer.Stop()
+                Return
+            End If
+            _offset += 4
+            If _offset >= _bmp.Width Then _offset = 0
+            Invalidate()
+        End Sub
+
+        Protected Overrides Sub OnPaint(e As PaintEventArgs)
+            MyBase.OnPaint(e)
+            If _bmp Is Nothing OrElse Me.Width <= 0 OrElse Me.Height <= 0 Then Return
+            Dim kalan As Integer = _bmp.Width - _offset
+            If kalan >= Me.Width Then
+                e.Graphics.DrawImage(_bmp, New Rectangle(0, 0, Me.Width, Me.Height), New Rectangle(_offset, 0, Me.Width, Me.Height), GraphicsUnit.Pixel)
+            Else
+                If kalan > 0 Then
+                    e.Graphics.DrawImage(_bmp, New Rectangle(0, 0, kalan, Me.Height), New Rectangle(_offset, 0, kalan, Me.Height), GraphicsUnit.Pixel)
+                End If
+                Dim ikinci As Integer = Me.Width - kalan
+                If ikinci > 0 Then
+                    e.Graphics.DrawImage(_bmp, New Rectangle(kalan, 0, ikinci, Me.Height), New Rectangle(0, 0, ikinci, Me.Height), GraphicsUnit.Pixel)
+                End If
+            End If
+        End Sub
+
+        Protected Overrides Sub Dispose(disposing As Boolean)
+            If disposing Then
+                Try : _timer.Stop() : _timer.Dispose() : Catch : End Try
+                If _bmp IsNot Nothing Then
+                    Try : _bmp.Dispose() : Catch : End Try
+                    _bmp = Nothing
+                End If
+            End If
+            MyBase.Dispose(disposing)
+        End Sub
+    End Class
+
     Public Class BingImageResponse
         Public Property images As BingImage()
     End Class
@@ -1104,10 +1208,6 @@ Public Class Form1
         YuvarlakYap(_kilitPill, S(27))
 
         With WbMarquee
-            .ScrollBarsEnabled = False
-            .IsWebBrowserContextMenuEnabled = False
-            .ScriptErrorsSuppressed = True
-            .AllowNavigation = False
             .Visible = False
             .Dock = DockStyle.Bottom
             .Height = S(80)
@@ -1439,13 +1539,13 @@ Public Class Form1
         Dim padW As Integer = S(324)
         With PnlPassword
             .Size = New Size(padW, S(648))
-            .BackColor = Color.FromArgb(15, 23, 41)
+            .BackColor = Color.FromArgb(19, 29, 48)
             .BorderStyle = BorderStyle.None
             .Visible = False
         End With
 
         With LblPasswordPrompt
-            .Text = "🔓  Kilidi Aç"
+            .Text = "🔒  Tahta Kilitli"
             .Font = GetScaledFont("Segoe UI", 15, FontStyle.Bold)
             .ForeColor = Color.FromArgb(232, 238, 249)
             .AutoSize = True
@@ -1563,6 +1663,7 @@ Public Class Form1
         BtnHidePassword.Location = New Point(padStartX, BtnUnlock.Bottom + S(14))
 
         YuvarlakYap(PnlPassword, S(22))
+        AddHandler PnlPassword.Paint, AddressOf PnlPassword_Paint
         YuvarlakYap(TxtPassword, S(12))
         YuvarlakYap(BtnUnlock, S(13))
         YuvarlakYap(BtnHidePassword, S(11))
@@ -1662,9 +1763,8 @@ Public Class Form1
                 PnlPassword.Visible = False
                 TxtPassword.Clear()
             Else
-                PnlPassword.Visible = True
                 TxtPassword.Clear()
-                AdjustControlPositions()
+                SifrePaneliGoster()
             End If
             HavaEfektiGuncelle()
         End If
@@ -3540,43 +3640,8 @@ Public Class Form1
         If fileFound AndAlso Not String.IsNullOrEmpty(foundText) Then
             If LastAnnouncementContent <> foundText Then
                 LastAnnouncementContent = foundText
-                Dim duration As Integer = Math.Max(10, CInt(foundText.Length * 0.15))
-                Dim timestamp As String = DateTime.Now.Ticks.ToString()
-                Dim dpiRatio As Single = CurrentDPI / 96.0F
-                Dim fontSizePt As Integer = Math.Max(14, CInt((28 * ScaleFactor) / dpiRatio))
-                Dim htmlContent As String = "<!DOCTYPE html>" &
-                    "<html><head><meta http-equiv='X-UA-Compatible' content='IE=edge'>" &
-                    "" &
-                    "<style>" &
-                    "body { margin:0; overflow:hidden; background:black; }" &
-                    ".marquee-container { width: 100vw; overflow: hidden; white-space: nowrap; }" &
-                    ".marquee-content { " &
-                    "   display: inline-block; " &
-                    "   padding-left: 100vw; " &
-                    "   animation: scroll " & duration.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) & "s linear infinite; " &
-                    "   font-family: 'Segoe UI Emoji', 'Segoe UI', sans-serif; " &
-                    "   font-size: " & fontSizePt & "pt; " &
-                    "   font-weight: bold; " &
-                    "   color: yellow; " &
-                    "   will-change: transform; " &
-                    "}" &
-                    "@keyframes scroll { " &
-                    "   0% { transform: translate3d(0, 0, 0); } " &
-                    "   100% { transform: translate3d(-100%, 0, 0); } " &
-                    "}" &
-                    "</style></head><body>" &
-                    "<div class='marquee-container'><div class='marquee-content'>" & foundText & "</div></div>" &
-                    "</body></html>"
-                Try
-                    If WbMarquee.Document IsNot Nothing Then
-                        WbMarquee.Document.OpenNew(True)
-                        WbMarquee.Document.Write(htmlContent)
-                    Else
-                        WbMarquee.DocumentText = htmlContent
-                    End If
-                Catch
-                    WbMarquee.DocumentText = htmlContent
-                End Try
+                ' Kayan yazi: WebBrowser yerine sprite blit (IE sureci acilmaz, RAM tasarrufu).
+                WbMarquee.MetinAyarla(foundText)
             End If
             If Not WbMarquee.Visible Then
                 WbMarquee.Visible = True
@@ -4581,6 +4646,59 @@ Public Class Form1
         PnlPassword.Visible = False
         HavaEfektiGuncelle()
         AdjustControlPositions()
+    End Sub
+
+    ' Sifre paneli: cam gorunumlu kenarlik + acilista 10 karelik kayma animasyonu.
+    Private Sub PnlPassword_Paint(sender As Object, e As PaintEventArgs)
+        Try
+            Dim yaricap As Integer = Math.Max(0, Math.Min(S(22), Math.Min(PnlPassword.Width, PnlPassword.Height) \ 2))
+            If yaricap <= 0 Then Return
+            Dim d As Integer = yaricap * 2
+            Using yol As New Drawing2D.GraphicsPath()
+                yol.AddArc(1, 1, d, d, 180, 90)
+                yol.AddArc(PnlPassword.Width - d - 2, 1, d, d, 270, 90)
+                yol.AddArc(PnlPassword.Width - d - 2, PnlPassword.Height - d - 2, d, d, 0, 90)
+                yol.AddArc(1, PnlPassword.Height - d - 2, d, d, 90, 90)
+                yol.CloseFigure()
+                e.Graphics.SmoothingMode = Drawing2D.SmoothingMode.AntiAlias
+                Using pen As New Pen(Color.FromArgb(95, 125, 175), 1.5F)
+                    e.Graphics.DrawPath(pen, yol)
+                End Using
+            End Using
+        Catch
+        End Try
+    End Sub
+
+    Private Sub SifrePaneliGoster()
+        Try
+            AdjustControlPositions()
+            _animHedefTop = PnlPassword.Top
+            _animBaslangicTop = _animHedefTop + S(26)
+            PnlPassword.Visible = True
+            PnlPassword.Top = _animBaslangicTop
+            PnlPassword.BringToFront()
+            _animAdim = 0
+            _animToplam = 10
+            TimerPanelAnim.Interval = 24
+            TimerPanelAnim.Start()
+        Catch
+            PnlPassword.Visible = True
+        End Try
+    End Sub
+
+    Private Sub TimerPanelAnim_Tick(sender As Object, e As EventArgs) Handles TimerPanelAnim.Tick
+        Try
+            _animAdim += 1
+            Dim oran As Single = CSng(_animAdim) / CSng(Math.Max(1, _animToplam))
+            Dim kolay As Single = CSng(1.0 - Math.Pow(1.0 - oran, 2))
+            PnlPassword.Top = _animBaslangicTop - CInt((_animBaslangicTop - _animHedefTop) * kolay)
+            If _animAdim >= _animToplam Then
+                PnlPassword.Top = _animHedefTop
+                TimerPanelAnim.Stop()
+            End If
+        Catch
+            TimerPanelAnim.Stop()
+        End Try
     End Sub
 
     ' Kalibrasyon: kilit acilmadan vendor aracini calistirir (kilit formu
