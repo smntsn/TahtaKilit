@@ -4731,8 +4731,7 @@ Partial Public Class Form1
             AgGuncelleme.HataKaydet("E424", "kullanici guncellemeyi onayladi v" & ver)
             GithubGuncelleme.YukleneniUygula()
         Else
-            _bannerReddedildi = True
-            LblGuncellemeBanner.Visible = False
+            ' Hayir: banner kalir (kullanici sonra dokunup tekrar sorabilir); yalnizca loglanir.
             AgGuncelleme.HataKaydet("E424", "kullanici guncellemeyi erteledi v" & ver)
         End If
     End Sub
