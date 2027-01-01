@@ -1505,8 +1505,9 @@ Partial Public Class Form1
             .Visible = False
         End With
 
-        ' Efekt test dugmeleri: yalnizca exe yaninda efekt-test.txt varsa gorunur (test kurulumu).
-        _efektTestModu = File.Exists(Path.Combine(Application.StartupPath, "efekt-test.txt"))
+        ' Efekt test dugmeleri: yalnizca sanal makinede (VMware/VirtualBox/QEMU) ve
+        ' exe yaninda efekt-test.txt varsa gorunur; gercek tahtalarda asla gorunmez.
+        _efektTestModu = File.Exists(Path.Combine(Application.StartupPath, "efekt-test.txt")) AndAlso SanalMakineMi()
         Dim efektTestleri As New List(Of Tuple(Of String, Integer)) From {
             Tuple.Create("❄ Kar", 1), Tuple.Create("🌧 Yağmur", 2),
             Tuple.Create("⛈ Fırtına", 3), Tuple.Create("☀ Güneş", 4), Tuple.Create("✖ Efekt Yok", 0)}
@@ -4680,7 +4681,17 @@ Partial Public Class Form1
         AdjustControlPositions()
     End Sub
 
-    ' Efekt test dugmeleri (yalnizca efekt-test.txt'li test kurulumunda gorunur).
+    Private Function SanalMakineMi() As Boolean
+        Try
+            Dim m As String = AgGuncelleme.CihazModel().ToLowerInvariant()
+            Return m.Contains("vmware") OrElse m.Contains("virtualbox") OrElse m.Contains("qemu") OrElse
+                   m.Contains("innotek") OrElse m.Contains("virtual machine")
+        Catch
+            Return False
+        End Try
+    End Function
+
+    ' Efekt test dugmeleri (yalnizca sanal makinedeki test kurulumunda gorunur).
     Private Sub EfektTest_Click(sender As Object, e As EventArgs)
         Try
             Dim tip As Integer = CInt(DirectCast(sender, Button).Tag)
