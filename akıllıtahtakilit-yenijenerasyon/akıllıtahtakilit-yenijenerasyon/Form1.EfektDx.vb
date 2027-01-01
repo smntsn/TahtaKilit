@@ -91,7 +91,7 @@ Partial Public Class Form1
                 .lpfnWndProc = Marshal.GetFunctionPointerForDelegate(_dxProc),
                 .hInstance = GetModuleHandleW(Nothing),
                 .lpszClassName = "TahtaKilitEfektDx"}
-            If RegisterClassExW(wc) = 0 Then
+            If RegisterClassExW(wc) = 0 AndAlso Marshal.GetLastWin32Error() <> 1410 Then
                 AgGuncelleme.HataKaydet("E425", "DX sinif kaydi basarisiz, GDI yedege dusuldu")
                 Return
             End If
