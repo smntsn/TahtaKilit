@@ -35,6 +35,8 @@ Public Class KurForm
     Private _pnlFark As Panel
     Private _radMevcut As RadioButton
     Private _radUsb As RadioButton
+    Private _lblMevcutDeger As Label
+    Private _lblUsbDeger As Label
     Private _lblQrHint As Label
     Private _usbSecret As String = ""
     Private _mevcutSecret As String = ""
@@ -192,11 +194,10 @@ Public Class KurForm
             .Anchor = AnchorStyles.Right Or AnchorStyles.Bottom,
             .FlatStyle = FlatStyle.Flat,
             .BackColor = Color.FromArgb(31, 41, 55),
-            .ForeColor = Color.White,
-            .Enabled = False}
+            .ForeColor = Color.White}
         _pnlFark = New Panel With {
             .Location = New Point(18, 194),
-            .Size = New Size(560, 72),
+            .Size = New Size(560, 104),
             .Anchor = AnchorStyles.Left Or AnchorStyles.Top Or AnchorStyles.Right,
             .BackColor = Color.FromArgb(31, 41, 55),
             .BorderStyle = BorderStyle.FixedSingle,
@@ -207,17 +208,27 @@ Public Class KurForm
             .ForeColor = Color.FromArgb(251, 191, 36),
             .Location = New Point(10, 6),
             .AutoSize = True}
+        _lblMevcutDeger = New Label With {
+            .Font = New Font("Consolas", 8.5F),
+            .ForeColor = Color.FromArgb(134, 239, 172),
+            .Location = New Point(10, 26),
+            .AutoSize = True}
+        _lblUsbDeger = New Label With {
+            .Font = New Font("Consolas", 8.5F),
+            .ForeColor = Color.FromArgb(125, 211, 252),
+            .Location = New Point(10, 42),
+            .AutoSize = True}
         _radMevcut = New RadioButton With {
             .Text = "Mevcut kurulu secret'i koru (telefon kayıtları çalışmaya devam eder)",
             .ForeColor = Color.White,
-            .Location = New Point(10, 28),
+            .Location = New Point(10, 60),
             .AutoSize = True}
         _radUsb = New RadioButton With {
             .Text = "USB secret'ini kullan (telefonlara QR ile yeniden ekleyin)",
             .ForeColor = Color.White,
-            .Location = New Point(10, 50),
+            .Location = New Point(10, 82),
             .AutoSize = True}
-        _pnlFark.Controls.AddRange({lblFark, _radMevcut, _radUsb})
+        _pnlFark.Controls.AddRange({lblFark, _lblMevcutDeger, _lblUsbDeger, _radMevcut, _radUsb})
         Controls.AddRange({lblBaslik, lblAlt, lblHedefEtiket, _txtHedef, _btnGozAt, lblTotpEtiket, _txtTotp, _btnYeniTotp, _picQr, _lblQrUyari, _pnlFark, _lblQrHint, _lblDurum, _bar, _txtLog, _btnKur, _lblSecim, _btnSimdiKilitle, _btnSonrakiAcilis, _btnKapat})
         AddHandler _btnGozAt.Click, AddressOf BtnGozAt_Click
         AddHandler _btnYeniTotp.Click, AddressOf BtnYeniTotp_Click
@@ -247,12 +258,27 @@ Public Class KurForm
         ' Acilista USB secret'ini goster; sistemdeki kurulu secret farkliysa secim sor.
         _usbSecret = Program.TotpSecretOku(usbDir)
         _mevcutSecret = Program.RegistryTotpOku()
-        If _usbSecret <> "" AndAlso _mevcutSecret <> "" AndAlso NormalizeSecret(_usbSecret) <> NormalizeSecret(_mevcutSecret) Then
-            _txtTotp.Text = _mevcutSecret
-            _pnlFark.Visible = True
-            _lblQrHint.Location = New Point(18, 274)
-            _radMevcut.Checked = True
-            LogEkleGui("Sistemde kurulu TOTP secret, USB'dekinden farkli bulundu. Varsayilan: mevcut korunuyor; isterseniz USB secret'ini secebilirsiniz.")
+        If _usbSecret <> "" AndAlso _mevcutSecret <> "" Then
+            _lblMevcutDeger.Text = "Tahtadaki kurulu: " & _mevcutSecret
+            _lblUsbDeger.Text = "USB'deki:         " & _usbSecret
+            If NormalizeSecret(_usbSecret) <> NormalizeSecret(_mevcutSecret) Then
+                _txtTotp.Text = _mevcutSecret
+                _pnlFark.Height = 104
+                _pnlFark.Visible = True
+                _lblQrHint.Location = New Point(18, 304)
+                _radMevcut.Checked = True
+                LogEkleGui("Sistemde kurulu TOTP secret, USB'dekinden farkli bulundu. Karsilastirma panelde gosteriliyor; varsayilan: mevcut korunuyor, isterseniz USB secret'ini secebilirsiniz.")
+            Else
+                lblFark.Text = "Tahtadaki ve USB secret'i aynı — seçim gerekmez."
+                lblFark.ForeColor = Color.FromArgb(74, 222, 128)
+                _radMevcut.Visible = False
+                _radUsb.Visible = False
+                _txtTotp.Text = _usbSecret
+                _pnlFark.Height = 64
+                _pnlFark.Visible = True
+                _lblQrHint.Location = New Point(18, 266)
+                LogEkleGui("Tahtadaki kurulu TOTP secret ile USB'deki secret ayni bulundu.")
+            End If
         ElseIf _usbSecret <> "" Then
             _txtTotp.Text = _usbSecret
             LogEkleGui("USB'den TOTP secret okundu (payload/totp-secret.txt). QR kodu telefon Authenticator'ina eklenebilir.")
@@ -354,6 +380,8 @@ Public Class KurForm
     Private Sub BtnYeniTotp_Click(sender As Object, e As EventArgs)
         _radMevcut.Checked = False
         _radUsb.Checked = False
+        _pnlFark.Visible = False
+        _lblQrHint.Location = New Point(18, 200)
         _txtTotp.Text = YeniBase32Uret()
         QrGuncelle()
         LogEkleGui("Yeni TOTP secret uretildi; kurulumda kutudaki bu deger kullanilacak. QR kodu telefonunuzdaki Authenticator'a ekleyin.")
