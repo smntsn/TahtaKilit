@@ -31,6 +31,7 @@ Public Class KurForm
     Private _btnSimdiKilitle As Button
     Private _btnSonrakiAcilis As Button
     Private _picQr As PictureBox
+    Private _lblQrUyari As Label
     Private _pnlFark As Panel
     Private _radMevcut As RadioButton
     Private _radUsb As RadioButton
@@ -107,6 +108,16 @@ Public Class KurForm
             .SizeMode = PictureBoxSizeMode.StretchImage,
             .BackColor = Color.White,
             .BorderStyle = BorderStyle.FixedSingle}
+        _lblQrUyari = New Label With {
+            .Location = New Point(604, 198),
+            .Size = New Size(158, 158),
+            .Anchor = AnchorStyles.Top Or AnchorStyles.Right,
+            .TextAlign = ContentAlignment.MiddleCenter,
+            .Font = New Font("Segoe UI Semibold", 9.5F),
+            .ForeColor = Color.FromArgb(185, 28, 28),
+            .BackColor = Color.FromArgb(254, 242, 242),
+            .BorderStyle = BorderStyle.FixedSingle,
+            .Visible = False}
         _lblQrHint = New Label With {
             .Text = "Telefonunuzdaki Authenticator uygulamasına bu QR kodu okutarak TOTP'yi ekleyin. Secret'i kimseyle paylaşmayın; değiştirirseniz kurulumda kutudaki güncel değer kullanılır.",
             .ForeColor = Color.FromArgb(156, 163, 175),
@@ -207,9 +218,11 @@ Public Class KurForm
             .Location = New Point(10, 50),
             .AutoSize = True}
         _pnlFark.Controls.AddRange({lblFark, _radMevcut, _radUsb})
-        Controls.AddRange({lblBaslik, lblAlt, lblHedefEtiket, _txtHedef, _btnGozAt, lblTotpEtiket, _txtTotp, _btnYeniTotp, _picQr, _pnlFark, _lblQrHint, _lblDurum, _bar, _txtLog, _btnKur, _lblSecim, _btnSimdiKilitle, _btnSonrakiAcilis, _btnKapat})
+        Controls.AddRange({lblBaslik, lblAlt, lblHedefEtiket, _txtHedef, _btnGozAt, lblTotpEtiket, _txtTotp, _btnYeniTotp, _picQr, _lblQrUyari, _pnlFark, _lblQrHint, _lblDurum, _bar, _txtLog, _btnKur, _lblSecim, _btnSimdiKilitle, _btnSonrakiAcilis, _btnKapat})
         AddHandler _btnGozAt.Click, AddressOf BtnGozAt_Click
         AddHandler _btnYeniTotp.Click, AddressOf BtnYeniTotp_Click
+        _lblQrUyari.BringToFront()
+        AddHandler _txtTotp.TextChanged, Sub() QrGuncelle()
         AddHandler _txtTotp.Leave, Sub() QrGuncelle()
         AddHandler _radMevcut.CheckedChanged, AddressOf RadSecimChanged
         AddHandler _radUsb.CheckedChanged, AddressOf RadSecimChanged
@@ -267,16 +280,34 @@ Public Class KurForm
         QrGuncelle()
     End Sub
 
+    Private Sub QrUyariGoster(mesaj As String)
+        If _picQr.Image IsNot Nothing Then
+            Dim eski As Image = _picQr.Image
+            _picQr.Image = Nothing
+            eski.Dispose()
+        End If
+        _lblQrUyari.Text = "⚠ QR oluşturulamadı" & vbCrLf & vbCrLf & mesaj
+        _lblQrUyari.Visible = True
+    End Sub
+
+    Private Function SecretHata(sec As String) As String
+        If sec = "" Then Return "TOTP secret bekleniyor." & vbCrLf & vbCrLf & "'Yeni Secret Üret' düğmesine basın veya geçerli bir secret yazın."
+        If sec.Length < 16 Then Return "Çok kısa (" & sec.Length & " karakter)." & vbCrLf & vbCrLf & "En az 16 karakter olmalı; yalnızca A–Z ve 2–7 harf/rakamları kullanın."
+        For Each ch As Char In sec
+            If "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".IndexOf(ch) < 0 Then
+                Return "'" & ch & "' karakteri geçersiz." & vbCrLf & vbCrLf & "Yalnızca A–Z ve 2–7 kullanın (boşluklar yoksayılır)."
+            End If
+        Next
+        Return "Geçerli bir Base32 formatında değil." & vbCrLf & vbCrLf & "En az 16 karakter; yalnızca A–Z ve 2–7."
+    End Function
+
     Private Sub QrGuncelle()
         Dim sec As String = _txtTotp.Text.Trim().Replace(" ", "").ToUpperInvariant().TrimEnd("="c)
         If sec = "" OrElse Not Program.Base32Ok(sec) Then
-            If _picQr.Image IsNot Nothing Then
-                Dim eski As Image = _picQr.Image
-                _picQr.Image = Nothing
-                eski.Dispose()
-            End If
+            QrUyariGoster(SecretHata(sec))
             Return
         End If
+        _lblQrUyari.Visible = False
         Try
             Dim otpUri As String = "otpauth://totp/" & System.Uri.EscapeDataString("AkilliTahtaKilit:Okul") &
                                 "?secret=" & sec & "&issuer=AkilliTahtaKilit"
@@ -295,6 +326,7 @@ Public Class KurForm
                 End Using
             End Using
         Catch ex As Exception
+            QrUyariGoster("QR kodu üretilemedi: " & ex.Message)
             LogEkleGui("UYARI: QR kodu uretilemedi: " & ex.Message)
         End Try
     End Sub
