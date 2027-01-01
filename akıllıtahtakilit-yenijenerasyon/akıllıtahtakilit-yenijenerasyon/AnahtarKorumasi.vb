@@ -1,14 +1,14 @@
 ' =========================================================================
-' AnahtarKorumasi.vb - TOTP secret + OpenWeather anahtarinin tahtanin
-' KENDI yerel kayitlarindan otomatik korunmasi/kurtarilmasi.
+' AnahtarKorumasi.vb - TOTP secret'inin tahtanin KENDI yerel
+' kayitlarindan otomatik korunmasi/kurtarilmasi.
+' (Hava durumu artik Open-Meteo kullanir; anahtar gerekmez.)
 ' Amac: public release paketi anahtar TASIMAZ (gomulu degerler bos).
-' Tahta guncellendikce anahtarlar ilk once registry'de kalici yazilir:
+' Tahta guncellendikce anahtar ilk once registry'de kalici yazilir:
 '   1) Registry'de deger yoksa ama gomulu/etkin deger varsa -> yaz.
 '   2) O da yoksa (temiz build) eski yedeklerdeki dll'lerde ara:
 '      ajan backup-* klasorleri + kur'un "<hedef>-eski-*" klasorleri.
 '      - TOTP: XOR(0x5A)+Base64 gomulu sabit cozulup Base32 dogrulanir.
-'      - Weather: tam 32 kucuk hex karakter token'i.
-'      Tekil sonuc varsa registry'ye (TotpSecret / WeatherApiKey) yazilir.
+'      Tekil sonuc varsa registry'ye (TotpSecret) yazilir.
 '      Birden cok farkli aday varsa yazilmaz, sadece loglanir (E424).
 ' Cagrildigi yerler: acilis (Form1_Load) ve her guncelleme devrinden
 ' once (AgGuncelleme.Uygula). Anahtar degerleri HICBIR ZAMAN loglanmaz.
@@ -67,9 +67,7 @@ Friend Module AnahtarKorumasi
         End SyncLock
         Try
             Dim totpReg As String = ConfigOkuDeger("TotpSecret")
-            Dim wxReg As String = ConfigOkuDeger("WeatherApiKey")
             Dim totpEksik As Boolean = totpReg = "" AndAlso GomuluSecret.EtkinBase32() = ""
-            Dim wxEksik As Boolean = wxReg = "" AndAlso Form1.API_KEY = ""
             If totpReg = "" Then
                 Dim etkin As String = GomuluSecret.EtkinBase32()
                 If etkin <> "" Then
@@ -78,27 +76,15 @@ Friend Module AnahtarKorumasi
                     totpEksik = False
                 End If
             End If
-            If wxReg = "" AndAlso Form1.API_KEY <> "" AndAlso Form1.API_KEY <> "YOUR_OPENWEATHERMAP_API_KEY" Then
-                RegistryYaz("WeatherApiKey", Form1.API_KEY)
-                AgGuncelleme.HataKaydet("E424", "anahtar koruma: OpenWeather anahtari registry'ye kalici yazildi")
-                wxEksik = False
-            End If
-            If Not totpEksik AndAlso Not wxEksik Then Return
+            If Not totpEksik Then Return
             ' Registry'de/gomulude yok: tahtanin eski yedek dll'lerinden kurtar.
             Dim bul As AnahtarBul = EskiYedeklerdeAra()
             If totpEksik AndAlso bul.TotpTekil <> "" Then
                 RegistryYaz("TotpSecret", bul.TotpTekil)
                 AgGuncelleme.HataKaydet("E424", "anahtar koruma: TOTP secret eski yedekten kurtarilip registry'ye yazildi")
             End If
-            If wxEksik AndAlso bul.WeatherTekil <> "" Then
-                RegistryYaz("WeatherApiKey", bul.WeatherTekil)
-                AgGuncelleme.HataKaydet("E424", "anahtar koruma: OpenWeather anahtari eski yedekten kurtarilip registry'ye yazildi")
-            End If
             If totpEksik AndAlso bul.TotpAdaySayisi > 1 Then
                 AgGuncelleme.HataKaydet("E424", "anahtar koruma: TOTP icin " & bul.TotpAdaySayisi & " farkli aday bulundu, guvenlik icin yazilmadi")
-            End If
-            If wxEksik AndAlso bul.WeatherAdaySayisi > 1 Then
-                AgGuncelleme.HataKaydet("E424", "anahtar koruma: Weather icin " & bul.WeatherAdaySayisi & " farkli aday bulundu, guvenlik icin yazilmadi")
             End If
         Catch ex As Exception
             Try
@@ -114,13 +100,6 @@ Friend Module AnahtarKorumasi
         End SyncLock
         Koru()
     End Sub
-
-    ' Hava durumu anahtari: once registry (tahtanin kendi kaydi), yoksa gomulu.
-    Public Function WeatherApiKeyAl() As String
-        Dim v As String = ConfigOkuDeger("WeatherApiKey")
-        If v <> "" Then Return v
-        Return Form1.API_KEY
-    End Function
 
     Private Structure AnahtarBul
         Public TotpTekil As String

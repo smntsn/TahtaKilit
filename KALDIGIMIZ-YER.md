@@ -224,8 +224,12 @@ Anahtarlar release paketine GOMULMEZ; tahta bunlari kendi sisteminden alir
 etkin deger registry'ye kalici yazilir (TotpSecret / WeatherApiKey). Registry
 bossa ajan backup-* ve kur'un *-eski-* klasorlerindeki eski dll taranir
 (TOTP: XOR+Base64 gomulu sabit cozulup Base32 dogrulanir; Weather: 32 kucuk
-hex token). Tekil aday yoksa hicbir sey yazilmaz. Hava durumu API anahtari
-artik registry WeatherApiKey'den okunur (yoksa gomulu).
+hex token). Tekil aday yoksa hicbir sey yazilmaz.
+Hava durumu (2027.01.01): OpenWeatherMAP KALDIRILDI -> Open-Meteo
+(anahtarsiz, api.open-meteo.com, Iznik 40.429/29.722, Europe/Istanbul).
+Gunluk weather_code (WMO) -> mevcut emoji kartlari; sicaklik max/min.
+CC BY 4.0 atfi: "Veri: Open-Meteo" etiketi hava kartlarinin altinda.
+API_KEY / WeatherApiKey / AnahtarKorumasi weather kurtarmasi silindi.
 
 - Not: eski "karar penceresi (Kilit Ekranda Goster / Belgelere Kaydet / ...)"
   maddesi gecersiz; dosyalar OTOMATIK oturum kullanicisinin Belgeler'ine kaydedilir,

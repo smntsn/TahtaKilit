@@ -48,7 +48,6 @@ Public Class Form1
 
     Private _hookID As IntPtr = IntPtr.Zero
     Private _proc As NativeMethods.LowLevelKeyboardProc = AddressOf HookCallback
-    Friend Const API_KEY As String = ""
     Private Const DEFAULT_CITY As String = "İznik, TR"
     Private Const REGISTRY_PATH As String = "Software\AkilliTahtaKilit"
     Private Const RUN_KEY As String = "SOFTWARE\Microsoft\Windows\CurrentVersion\Run"
@@ -161,6 +160,7 @@ Public Class Form1
     ' 0 = mavi isik (varsayilan), 1 = gorsel (Bing), 2 = duz koyu gri (projeksiyon)
     Private _arkaPlanMod As Integer = 0
     Private WithEvents FlowForecast As New FlowLayoutPanel()
+    Private WithEvents LblWeatherCredit As New Label()
 
     Private WithEvents ChkAutoShutdown As New CheckBox()
     Private WithEvents LblShutdownCountdown As New Label()
@@ -231,23 +231,11 @@ Public Class Form1
     Private Shared ReadOnly client As New HttpClient() With {.Timeout = TimeSpan.FromSeconds(15)}
 
     ' --- API MODELLERİ ---
-    Public Class ForecastResponse
-        Public Property list As ForecastItem()
-    End Class
-    Public Class ForecastItem
-        Public Property main As MainData
-        Public Property weather As Weather()
-        Public Property dt_txt As String
-    End Class
-    Public Class MainData
-        <JsonPropertyName("temp")>
-        Public Property Temperature As Double
-    End Class
-    Public Class Weather
-        <JsonPropertyName("description")>
-        Public Property Description As String
-        <JsonPropertyName("icon")>
-        Public Property IconCode As String
+    Public Class GunTahmini
+        Public Property Tarih As DateTime
+        Public Property MaxSicaklik As Double
+        Public Property MinSicaklik As Double
+        Public Property Kod As Integer
     End Class
     Public Class BingImageResponse
         Public Property images As BingImage()
@@ -1264,6 +1252,17 @@ Public Class Form1
             .BackColor = Color.Transparent
         End With
 
+        With LblWeatherCredit
+            .Text = "Veri: Open-Meteo (CC BY 4.0)"
+            .ForeColor = Color.FromArgb(120, 135, 160)
+            .BackColor = Color.Transparent
+            .Font = GetScaledFont("Segoe UI", 8, FontStyle.Regular)
+            .TextAlign = ContentAlignment.MiddleRight
+            .AutoSize = False
+            .Size = New Size(S(260), S(18))
+            .Visible = False
+        End With
+
         With LblVersiyon
             .ForeColor = Color.Gray
             .BackColor = Color.Transparent
@@ -1520,6 +1519,7 @@ Public Class Form1
         Me.Controls.Add(LblShutdownCountdown)
         Me.Controls.Add(BtnShutdownNow)
         Me.Controls.Add(FlowForecast)
+        Me.Controls.Add(LblWeatherCredit)
         Me.Controls.Add(LblVersiyon)
         Me.Controls.Add(LblIP)
         Me.Controls.Add(BtnKapat)
@@ -1996,6 +1996,9 @@ Public Class Form1
         BtnSaatKontrol.Width = BtnToggleWeather.Width
         BtnSaatKontrol.Height = BtnToggleWeather.Height
         BtnSaatKontrol.Location = New Point(Me.ClientSize.Width - BtnSaatKontrol.Width - S(10), BtnToggleWeather.Bottom + S(5))
+        LblWeatherCredit.Visible = FlowForecast.Visible
+        LblWeatherCredit.Left = Me.ClientSize.Width - LblWeatherCredit.Width - S(10)
+        LblWeatherCredit.Top = BtnSaatKontrol.Bottom + S(2)
 
         If WbMarquee.Visible Then
             LblVersiyon.Location = New Point(Me.ClientSize.Width - LblVersiyon.Width - S(10), WbMarquee.Top - LblVersiyon.Height - S(5))
@@ -4492,10 +4495,12 @@ Public Class Form1
     Private Sub BtnToggleWeather_Click(sender As Object, e As EventArgs) Handles BtnToggleWeather.Click
         If FlowForecast.Visible Then
             FlowForecast.Visible = False
+            LblWeatherCredit.Visible = False
             BtnToggleWeather.Text = "⛅ Hava Durumu Göster"
             SaveRegistrySetting("ShowWeather", 0)
         Else
             FlowForecast.Visible = True
+            LblWeatherCredit.Visible = True
             BtnToggleWeather.Text = "⛅ Hava Durumu Gizle"
             SaveRegistrySetting("ShowWeather", 1)
         End If
@@ -4606,63 +4611,63 @@ Public Class Form1
         End Try
     End Function
 
-    ' OWM ikon kodunu (01d, 10n, 13d...) emoji'ye cevirir (internet gerekmez, net gorunur).
-    Private Function HavaEmoji(kod As String) As String
-        Try
-            Dim k As String = If(kod, "").Trim().ToLowerInvariant()
-            If k.Length < 3 Then Return "🌡️"
-            Dim ana As String = k.Substring(0, 2)
-            Dim geceMi As Boolean = k.EndsWith("n")
-            Select Case ana
-                Case "01"
-                    Return If(geceMi, "🌙", "☀️")
-                Case "02"
-                    Return If(geceMi, "☁️", "🌤️")
-                Case "03"
-                    Return "⛅"
-                Case "04"
-                    Return "☁️"
-                Case "09"
-                    Return "🌧️"
-                Case "10"
-                    Return If(geceMi, "🌧️", "🌦️")
-                Case "11"
-                    Return "⛈️"
-                Case "13"
-                    Return "❄️"
-                Case "50"
-                    Return "🌫️"
-                Case Else
-                    Return "🌡️"
-            End Select
-        Catch
-            Return "🌡️"
-        End Try
+    ' Open-Meteo WMO hava kodunu emoji'ye cevirir (internet gerekmez, net gorunur).
+    Private Function HavaEmoji(kod As Integer) As String
+        Select Case kod
+            Case 0
+                Return "☀️"
+            Case 1
+                Return "🌤️"
+            Case 2
+                Return "⛅"
+            Case 3
+                Return "☁️"
+            Case 45, 48
+                Return "🌫️"
+            Case 51, 53, 55, 56, 57, 61, 63, 65, 66, 67
+                Return "🌧️"
+            Case 71, 73, 75, 77, 85, 86
+                Return "❄️"
+            Case 80, 81, 82
+                Return "🌦️"
+            Case 95, 96, 97, 99
+                Return "⛈️"
+            Case Else
+                Return "🌡️"
+        End Select
     End Function
 
     Private Async Function GetWeatherAsync(city As String) As Task
-        Dim anahtar As String = AnahtarKorumasi.WeatherApiKeyAl()
-        If anahtar = "" OrElse anahtar = "YOUR_OPENWEATHERMAP_API_KEY" Then
-            Exit Function
-        End If
+        ' Open-Meteo: API anahtari gerekmez (ucretsiz katman, CC BY 4.0).
+        ' city parametresi artik kullanilmaz; konum sabit Iznik koordinati.
         If _weatherLoading Then Exit Function
         _weatherLoading = True
-        Const BASE_URL As String = "https://api.openweathermap.org/data/2.5/forecast"
         Try
-            Dim url As String = $"{BASE_URL}?q={Uri.EscapeDataString(city)}&appid={anahtar}&units=metric&lang=tr"
+            Dim url As String = "https://api.open-meteo.com/v1/forecast?latitude=40.429&longitude=29.722&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=Europe%2FIstanbul&forecast_days=6"
             Using response As HttpResponseMessage = Await client.GetAsync(url).ConfigureAwait(False)
                 If Not response.IsSuccessStatusCode Then Exit Function
                 Dim jsonString As String = Await response.Content.ReadAsStringAsync().ConfigureAwait(False)
                 If String.IsNullOrWhiteSpace(jsonString) Then Exit Function
-                Dim data As ForecastResponse = JsonSerializer.Deserialize(Of ForecastResponse)(jsonString)
-                If data Is Nothing OrElse data.list Is Nothing OrElse data.list.Length = 0 Then Exit Function
-                Dim dailyForecasts = data.list.Where(Function(x) x IsNot Nothing AndAlso Not String.IsNullOrEmpty(x.dt_txt) AndAlso x.dt_txt.Contains("12:00:00")).Take(5).ToList()
-                If dailyForecasts.Count = 0 Then Exit Function
+                Dim liste As New List(Of GunTahmini)()
+                Using doc As JsonDocument = JsonDocument.Parse(jsonString)
+                    Dim daily As JsonElement = doc.RootElement.GetProperty("daily")
+                    Dim n As Integer = Math.Min(5, daily.GetProperty("time").GetArrayLength())
+                    For i As Integer = 0 To n - 1
+                        Dim t As DateTime
+                        If Not DateTime.TryParse(daily.GetProperty("time")(i).GetString(), t) Then Continue For
+                        liste.Add(New GunTahmini With {
+                            .Tarih = t,
+                            .MaxSicaklik = daily.GetProperty("temperature_2m_max")(i).GetDouble(),
+                            .MinSicaklik = daily.GetProperty("temperature_2m_min")(i).GetDouble(),
+                            .Kod = daily.GetProperty("weather_code")(i).GetInt32()})
+                    Next
+                End Using
+                If liste.Count = 0 Then Exit Function
                 If Me.IsDisposed OrElse Not Me.IsHandleCreated Then Exit Function
                 If Me.InvokeRequired Then
-                    Me.Invoke(Sub() RenderForecast(dailyForecasts))
+                    Me.Invoke(Sub() RenderForecast(liste))
                 Else
-                    RenderForecast(dailyForecasts)
+                    RenderForecast(liste)
                 End If
             End Using
         Catch
@@ -4671,7 +4676,7 @@ Public Class Form1
         End Try
     End Function
 
-    Private Sub RenderForecast(dailyForecasts As List(Of ForecastItem))
+    Private Sub RenderForecast(dailyForecasts As List(Of GunTahmini))
         If Me.IsDisposed Then Exit Sub
         FlowForecast.SuspendLayout()
         ' Eski ikonlarin GDI handle'larini serbest birak (Clear tek basina yetmez)
@@ -4688,12 +4693,8 @@ Public Class Form1
         Next
         FlowForecast.Controls.Clear()
         For Each item In dailyForecasts
-            If item Is Nothing OrElse item.main Is Nothing Then Continue For
-            If item.weather Is Nothing OrElse item.weather.Length = 0 Then Continue For
-            Dim w As Weather = item.weather(0)
-            If w Is Nothing Then Continue For
-            Dim dateObj As DateTime
-            If Not DateTime.TryParse(item.dt_txt, dateObj) Then Continue For
+            If item Is Nothing Then Continue For
+            Dim dateObj As DateTime = item.Tarih
 
             ' Modern koyu, yuvarlak gun karti (ikon = emoji, internet gerekmez)
             Dim dayPanel As New Panel()
@@ -4702,7 +4703,7 @@ Public Class Form1
             dayPanel.Margin = New Padding(S(6))
 
             Dim emoji As New Label()
-            emoji.Text = HavaEmoji(w.IconCode)
+            emoji.Text = HavaEmoji(item.Kod)
             emoji.Font = GetScaledFont("Segoe UI Emoji", 26, FontStyle.Regular)
             emoji.ForeColor = Color.White
             emoji.TextAlign = ContentAlignment.MiddleCenter
@@ -4720,7 +4721,7 @@ Public Class Form1
             dateLabel.BackColor = Color.Transparent
 
             Dim tempLabel As New Label()
-            tempLabel.Text = $"{CInt(Math.Round(item.main.Temperature))}°C"
+            tempLabel.Text = $"{CInt(Math.Round(item.MaxSicaklik))}° / {CInt(Math.Round(item.MinSicaklik))}°"
             tempLabel.ForeColor = Color.FromArgb(240, 246, 255)
             tempLabel.Font = GetScaledFont("Segoe UI", 13, FontStyle.Bold)
             tempLabel.AutoSize = False
