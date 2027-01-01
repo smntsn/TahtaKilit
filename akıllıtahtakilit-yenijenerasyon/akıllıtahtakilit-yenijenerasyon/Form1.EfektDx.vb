@@ -44,6 +44,7 @@ Partial Public Class Form1
 
     Private _dxDenendi As Boolean = False
     Private _dxHazir As Boolean = False
+    Private _dxZorlaWarp As Boolean = False
     Private _dxYenidenGerekli As Boolean = False
     Private _dxHwnd As IntPtr = IntPtr.Zero
     Private _dxProc As DxWndProcDelegate = Nothing
@@ -61,6 +62,7 @@ Partial Public Class Form1
     Private _dxBulutBmp As ID2D1Bitmap1 = Nothing
     Private _bulutX1 As Single = 0
     Private _bulutX2 As Single = 300
+    Private _dxAsama As String = ""
 
     Private Function DxWndProc(hWnd As IntPtr, Msg As UInteger, wParam As IntPtr, lParam As IntPtr) As IntPtr
         If Msg = &H5 Then
@@ -107,11 +109,13 @@ Partial Public Class Form1
                 AgGuncelleme.HataKaydet("E425", "DX overlay penceresi acilamadi, GDI yedege dusuldu")
                 Return
             End If
-            Dim hr As SharpGen.Runtime.Result = D3D11.D3D11CreateDevice(IntPtr.Zero, Vortice.Direct3D.DriverType.Hardware,
+            Dim ilkTur As Vortice.Direct3D.DriverType = If(_dxZorlaWarp, Vortice.Direct3D.DriverType.Warp, Vortice.Direct3D.DriverType.Hardware)
+            Dim ikinciTur As Vortice.Direct3D.DriverType = If(_dxZorlaWarp, Vortice.Direct3D.DriverType.Hardware, Vortice.Direct3D.DriverType.Warp)
+            Dim hr As SharpGen.Runtime.Result = D3D11.D3D11CreateDevice(IntPtr.Zero, ilkTur,
                                                       DeviceCreationFlags.BgraSupport, Vortice.Direct3D.FeatureLevel.Level_11_0,
                                                       _dxDevice, _dxContext11)
             If hr.Failure Then
-                hr = D3D11.D3D11CreateDevice(IntPtr.Zero, Vortice.Direct3D.DriverType.Warp,
+                hr = D3D11.D3D11CreateDevice(IntPtr.Zero, ikinciTur,
                                              DeviceCreationFlags.BgraSupport, Vortice.Direct3D.FeatureLevel.Level_11_0,
                                              _dxDevice, _dxContext11)
             End If
@@ -145,9 +149,11 @@ Partial Public Class Form1
             visual.Dispose()
             target.Dispose()
             _dxFactory = D2D1.D2D1CreateFactory(Of ID2D1Factory1)(FactoryType.SingleThreaded)
-            Dim d2dDevice As ID2D1Device1 = _dxFactory.CreateDevice(dxgiDevice)
+            Dim d2dBase As ID2D1Device = _dxFactory.CreateDevice(dxgiDevice)
+            Dim d2dDevice As ID2D1Device1 = d2dBase.QueryInterface(Of ID2D1Device1)()
             _dxD2DContext = d2dDevice.CreateDeviceContext(DeviceContextOptions.None)
             d2dDevice.Dispose()
+            d2dBase.Dispose()
             dxgiDevice.Dispose()
             _dxBeyazBrush = _dxD2DContext.CreateSolidColorBrush(New Color4(1.0F, 1.0F, 1.0F, 1.0F))
             DxSpriteOlustur()
@@ -338,23 +344,38 @@ Partial Public Class Form1
                 _dxSwap.ResizeBuffers(2, CUInt(bounds.Width), CUInt(bounds.Height), Format.B8G8R8A8_UNorm, SwapChainFlags.None)
             End If
             Dim props As New BitmapProperties1(New PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied), 96, 96, BitmapOptions.Target Or BitmapOptions.CannotDraw)
+            _dxAsama = "GetBuffer"
             Using surfTex As ID3D11Texture2D = _dxSwap.GetBuffer(Of ID3D11Texture2D)(_dxBackIndex)
+                _dxAsama = "QI-Surface"
                 Using surf As IDXGISurface = surfTex.QueryInterface(Of IDXGISurface)()
+                    _dxAsama = "CreateTargetBitmap"
                     Using target As ID2D1Bitmap1 = _dxD2DContext.CreateBitmapFromDxgiSurface(surf, props)
                         _dxD2DContext.Target = target
+                        _dxAsama = "BeginDraw"
                         _dxD2DContext.BeginDraw()
                         _dxD2DContext.Clear(New Color4(0, 0, 0, 0))
+                        _dxAsama = "DxCiz"
                         DxCiz(bounds)
+                        _dxAsama = "EndDraw"
                         _dxD2DContext.EndDraw()
                         _dxD2DContext.Target = Nothing
                     End Using
                 End Using
             End Using
+            _dxAsama = "Present"
             _dxSwap.Present(1, PresentFlags.None)
             _dxBackIndex = 1 - _dxBackIndex
         Catch ex As Exception
-            AgGuncelleme.HataKaydet("E425", "DX cizim hatasi, GDI yedege dusuldu: " & ex.Message)
-            DxTemizle()
+            If Not _dxZorlaWarp AndAlso (_dxAsama = "CreateTargetBitmap" OrElse _dxAsama = "DxCiz" OrElse _dxAsama = "BeginDraw") Then
+                AgGuncelleme.HataKaydet("E425", "DX cizim hatasi [" & _dxAsama & "], WARP ile tekrar deneniyor: " & ex.Message)
+                DxTemizle()
+                _dxZorlaWarp = True
+                _dxDenendi = False
+                If DxHazirOlmayiDene() Then DxGoster(True)
+            Else
+                AgGuncelleme.HataKaydet("E425", "DX cizim hatasi [" & _dxAsama & "], GDI yedege dusuldu: " & ex.Message)
+                DxTemizle()
+            End If
         End Try
     End Sub
 
