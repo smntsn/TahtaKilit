@@ -12,6 +12,8 @@ Imports Vortice.Direct3D11
 Imports Vortice.DXGI
 Imports Vortice.DirectComposition
 Imports Vortice.Mathematics
+Imports Vortice.DCommon
+Imports System.Numerics
 
 Partial Public Class Form1
 
@@ -33,10 +35,10 @@ Partial Public Class Form1
         Public hIconSm As IntPtr
     End Structure
 
-    Private Declare Function RegisterClassExW Lib "user32.dll" (ByRef wc As WNDCLASSEXW) As UShort
-    Private Declare Function CreateWindowExW Lib "user32.dll" (dwExStyle As UInteger, lpClassName As String, lpWindowName As String, dwStyle As UInteger, x As Integer, y As Integer, nWidth As Integer, nHeight As Integer, hWndParent As IntPtr, hMenu As IntPtr, hInstance As IntPtr, lpParam As IntPtr) As IntPtr
-    Private Declare Function DefWindowProcW Lib "user32.dll" (hWnd As IntPtr, Msg As UInteger, wParam As IntPtr, lParam As IntPtr) As IntPtr
-    Private Declare Function GetModuleHandleW Lib "kernel32.dll" (lpModuleName As String) As IntPtr
+    Private Declare Unicode Function RegisterClassExW Lib "user32.dll" (ByRef wc As WNDCLASSEXW) As UShort
+    Private Declare Unicode Function CreateWindowExW Lib "user32.dll" (dwExStyle As UInteger, lpClassName As String, lpWindowName As String, dwStyle As UInteger, x As Integer, y As Integer, nWidth As Integer, nHeight As Integer, hWndParent As IntPtr, hMenu As IntPtr, hInstance As IntPtr, lpParam As IntPtr) As IntPtr
+    Private Declare Unicode Function DefWindowProcW Lib "user32.dll" (hWnd As IntPtr, Msg As UInteger, wParam As IntPtr, lParam As IntPtr) As IntPtr
+    Private Declare Unicode Function GetModuleHandleW Lib "kernel32.dll" (lpModuleName As String) As IntPtr
     Private Declare Function ShowWindow Lib "user32.dll" (hWnd As IntPtr, nCmdShow As Integer) As Boolean
     Private Declare Function DestroyWindow Lib "user32.dll" (hWnd As IntPtr) As Boolean
 
@@ -105,14 +107,13 @@ Partial Public Class Form1
                 AgGuncelleme.HataKaydet("E425", "DX overlay penceresi acilamadi, GDI yedege dusuldu")
                 Return
             End If
-            Dim fl As FeatureLevel = FeatureLevel.Level_11_0
-            Dim hr As Result = D3D11.D3D11CreateDevice(Nothing, DriverType.Hardware, IntPtr.Zero,
-                                                      DeviceCreationFlags.BgraSupport, Nothing, 0,
-                                                      _dxDevice, fl, _dxContext11)
+            Dim hr As SharpGen.Runtime.Result = D3D11.D3D11CreateDevice(IntPtr.Zero, Vortice.Direct3D.DriverType.Hardware,
+                                                      DeviceCreationFlags.BgraSupport, Vortice.Direct3D.FeatureLevel.Level_11_0,
+                                                      _dxDevice, _dxContext11)
             If hr.Failure Then
-                hr = D3D11.D3D11CreateDevice(Nothing, DriverType.Warp, IntPtr.Zero,
-                                             DeviceCreationFlags.BgraSupport, Nothing, 0,
-                                             _dxDevice, fl, _dxContext11)
+                hr = D3D11.D3D11CreateDevice(IntPtr.Zero, Vortice.Direct3D.DriverType.Warp,
+                                             DeviceCreationFlags.BgraSupport, Vortice.Direct3D.FeatureLevel.Level_11_0,
+                                             _dxDevice, _dxContext11)
             End If
             If hr.Failure OrElse _dxDevice Is Nothing Then
                 AgGuncelleme.HataKaydet("E425", "DX aygit kurulamadi (0x" & hr.Code.ToString("X8") & "), GDI yedege dusuldu")
@@ -130,7 +131,7 @@ Partial Public Class Form1
                     .BufferCount = 2,
                     .Scaling = Scaling.Stretch,
                     .SwapEffect = SwapEffect.FlipSequential,
-                    .AlphaMode = AlphaMode.Premultiplied,
+                    .AlphaMode = Vortice.DXGI.AlphaMode.Premultiplied,
                     .Flags = SwapChainFlags.None}
                 _dxSwap = factory2.CreateSwapChainForComposition(dxgiDevice, desc)
             End Using
@@ -249,7 +250,7 @@ Partial Public Class Form1
     Private Function DxBitmapOlustur(w As Integer, h As Integer, bgra As Byte()) As ID2D1Bitmap1
         Dim pin As GCHandle = GCHandle.Alloc(bgra, GCHandleType.Pinned)
         Try
-            Dim props As New BitmapProperties1(New PixelFormat(Format.B8G8R8A8_UNorm, AlphaMode.Premultiplied), 96, 96, BitmapOptions.None)
+            Dim props As New BitmapProperties1(New PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied), 96, 96, BitmapOptions.None)
             Return _dxD2DContext.CreateBitmap(New SizeI(w, h), pin.AddrOfPinnedObject(), w * 4, props)
         Finally
             pin.Free()
@@ -336,16 +337,16 @@ Partial Public Class Form1
                 _dxYenidenGerekli = False
                 _dxSwap.ResizeBuffers(2, CUInt(bounds.Width), CUInt(bounds.Height), Format.B8G8R8A8_UNorm, SwapChainFlags.None)
             End If
-            Dim props As New BitmapProperties1(New PixelFormat(Format.B8G8R8A8_UNorm, AlphaMode.Premultiplied), 96, 96, BitmapOptions.Target Or BitmapOptions.CannotDraw)
+            Dim props As New BitmapProperties1(New PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied), 96, 96, BitmapOptions.Target Or BitmapOptions.CannotDraw)
             Using surfTex As ID3D11Texture2D = _dxSwap.GetBuffer(Of ID3D11Texture2D)(_dxBackIndex)
                 Using surf As IDXGISurface = surfTex.QueryInterface(Of IDXGISurface)()
                     Using target As ID2D1Bitmap1 = _dxD2DContext.CreateBitmapFromDxgiSurface(surf, props)
-                        _dxD2DContext.SetTarget(target)
+                        _dxD2DContext.Target = target
                         _dxD2DContext.BeginDraw()
                         _dxD2DContext.Clear(New Color4(0, 0, 0, 0))
                         DxCiz(bounds)
                         _dxD2DContext.EndDraw()
-                        _dxD2DContext.SetTarget(Nothing)
+                        _dxD2DContext.Target = Nothing
                     End Using
                 End Using
             End Using
@@ -357,6 +358,11 @@ Partial Public Class Form1
         End Try
     End Sub
 
+    Private Sub DxImg(bmp As ID2D1Bitmap1, x As Single, y As Single, w As Single, h As Single, op As Single)
+        ' Vortice 3.9 DrawImage: (image, offset?, destinationRect?, interpolation, composite) - opacity yok.
+        _dxD2DContext.DrawImage(bmp, Nothing, New Vortice.RawRectF(x, y, x + w, y + h), InterpolationMode.Linear, Vortice.Direct2D1.CompositeMode.SourceOver)
+    End Sub
+
     Private Sub DxCiz(bounds As Rectangle)
         Dim w As Single = CSng(bounds.Width)
         Dim ctx As ID2D1DeviceContext = _dxD2DContext
@@ -364,14 +370,14 @@ Partial Public Class Form1
         If _efektTip = 4 AndAlso _dxGunesBmp IsNot Nothing Then
             Dim olcek As Single = CSng(1.0 + 0.06 * Math.Sin(_efTick * 0.06))
             Dim boyut As Single = 430 * olcek
-            ctx.DrawImage(_dxGunesBmp, New RectangleF(-110, -120, boyut, boyut), 0.95F, InterpolationMode.Linear)
-            ctx.SetTransform(Matrix3x2.CreateTranslation(95, 85))
+            DxImg(_dxGunesBmp, -110, -120, boyut, boyut, 0.95F)
+            ctx.Transform = Matrix3x2.CreateTranslation(95, 85)
             For k As Integer = 0 To 5
                 Dim aci As Single = CSng(k * Math.PI / 3.0 + Math.Sin(_efTick * 0.02) * 0.12)
-                ctx.SetTransform(Matrix3x2.CreateTranslation(95, 85) * Matrix3x2.CreateRotation(aci))
-                ctx.DrawImage(_dxGunesBmp, New RectangleF(0, -26, 560, 52), 0.16F, InterpolationMode.Linear)
+                ctx.Transform = Matrix3x2.CreateTranslation(95, 85) * Matrix3x2.CreateRotation(aci)
+                DxImg(_dxGunesBmp, 0, -26, 560, 52, 0.16F)
             Next
-            ctx.SetTransform(Matrix3x2.Identity)
+            ctx.Transform = Matrix3x2.Identity
         End If
         ' Bulutlar: iki katman suruklenme (tip>0 ise; kar'da cok soluk)
         If _dxBulutBmp IsNot Nothing AndAlso _efektTip > 0 Then
@@ -380,14 +386,14 @@ Partial Public Class Form1
             Dim bw As Single = 640, bh As Single = 320
             Dim x1 As Single = _bulutX1
             While x1 < w
-                ctx.DrawImage(_dxBulutBmp, New RectangleF(x1, 10, bw, bh), op1, InterpolationMode.Linear)
-                ctx.DrawImage(_dxBulutBmp, New RectangleF(x1 - bw, 10, bw, bh), op1, InterpolationMode.Linear)
+                DxImg(_dxBulutBmp, x1, 10, bw, bh, op1)
+                DxImg(_dxBulutBmp, x1 - bw, 10, bw, bh, op1)
                 x1 += bw + 180
             End While
             Dim x2 As Single = _bulutX2
             While x2 < w
-                ctx.DrawImage(_dxBulutBmp, New RectangleF(x2, -50, bw * 1.3F, bh * 0.8F), op2, InterpolationMode.Linear)
-                ctx.DrawImage(_dxBulutBmp, New RectangleF(x2 - bw * 1.3F, -50, bw * 1.3F, bh * 0.8F), op2, InterpolationMode.Linear)
+                DxImg(_dxBulutBmp, x2, -50, bw * 1.3F, bh * 0.8F, op2)
+                DxImg(_dxBulutBmp, x2 - bw * 1.3F, -50, bw * 1.3F, bh * 0.8F, op2)
                 x2 += bw * 1.3F + 220
             End While
         End If
@@ -397,17 +403,19 @@ Partial Public Class Form1
                 For i As Integer = 0 To _efX.Length - 1
                     Dim b As Single = _efBoyut(i)
                     Dim op As Single = CSng(0.55 + 0.45 * Math.Abs(Math.Sin(_efFaz(i))))
-                    ctx.DrawImage(_dxKarBmp, New RectangleF(_efX(i) - b / 2, _efY(i) - b / 2, b * 2, b * 2), op, InterpolationMode.Linear)
+                    DxImg(_dxKarBmp, _efX(i) - b / 2, _efY(i) - b / 2, b * 2, b * 2, op)
                 Next
             ElseIf (_efektTip = 2 OrElse _efektTip = 3) AndAlso _dxYagmurBmp IsNot Nothing Then
                 For i As Integer = 0 To _efX.Length - 1
                     Dim v As Integer = Math.Max(0, Math.Min(2, CInt(_efBoyut(i))))
                     Dim sz As Size = If(v = 0, New Size(14, 18), If(v = 1, New Size(20, 26), New Size(26, 34)))
                     Dim op As Single = If(v = 0, 0.55F, If(v = 1, 0.8F, 1.0F))
-                    ctx.DrawImage(_dxYagmurBmp(v), New RectangleF(_efX(i), _efY(i), sz.Width, sz.Height), op, InterpolationMode.Linear)
+                    DxImg(_dxYagmurBmp(v), _efX(i), _efY(i), sz.Width, sz.Height, op)
                 Next
-                If _efektTip = 3 AndAlso _simsekKalan > 0 AndAlso _dxBeyazBrush IsNot Nothing Then
-                    ctx.FillRectangle(New RectangleF(0, 0, w, CSng(bounds.Height)), _dxBeyazBrush, 0.22F)
+                If _efektTip = 3 AndAlso _simsekKalan > 0 Then
+                    Using br As ID2D1SolidColorBrush = ctx.CreateSolidColorBrush(New Color4(1.0F, 1.0F, 1.0F, 0.22F))
+                        ctx.QueryInterface(Of ID2D1RenderTarget)().FillRectangle(New Rect(0, 0, w, CSng(bounds.Height)), br)
+                    End Using
                 End If
             End If
         End If
