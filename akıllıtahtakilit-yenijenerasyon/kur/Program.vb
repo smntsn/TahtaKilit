@@ -12,6 +12,7 @@ Imports System.Net.Http
 Imports System.Security.Principal
 Imports System.Security.AccessControl
 Imports Microsoft.Win32
+Imports System.Windows.Forms
 
 Module Program
     Private Const APP_NAME As String = "Security-BackgroundService"
@@ -88,9 +89,16 @@ Module Program
 
     Private LogFile As String = ""
 
-    Private Function Log(msg As String) As Boolean
+    ' GUI (KurForm) tarafindan atanir: her log satiri pencereye de yansir.
+    Public LogEkle As Action(Of String) = Nothing
+    Public SonucKodu As Integer = 0
+
+    Friend Function Log(msg As String) As Boolean
         Dim line As String = $"[{DateTime.Now:HH:mm:ss}] {msg}"
-        Console.WriteLine(line)
+        Try
+            If LogEkle IsNot Nothing Then LogEkle(line)
+        Catch
+        End Try
         Try
             If LogFile <> "" Then File.AppendAllText(LogFile, line & vbCrLf)
         Catch
@@ -326,7 +334,6 @@ Module Program
             LogFile = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "kur-log.txt")
         Catch
         End Try
-        Console.WriteLine("=== Akilli Tahta Kilit Kurulum ===")
         If Not IsAdmin() Then
             Log("Yonetici yetkisi gerekli, yukseltilmis olarak yeniden baslatiliyor...")
             Try
@@ -340,17 +347,21 @@ Module Program
             End Try
             Return 1
         End If
+        Dim varsayilanHedef As String = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "AkilliTahtaKilit")
+        If args.Length > 0 AndAlso Not String.IsNullOrWhiteSpace(args(0)) Then varsayilanHedef = args(0).Trim().Trim(""""c)
+        Application.SetHighDpiMode(HighDpiMode.PerMonitorV2)
+        Application.EnableVisualStyles()
+        Application.SetCompatibleTextRenderingDefault(False)
+        Application.Run(New KurForm(varsayilanHedef))
+        Return SonucKodu
+    End Function
 
-        Dim target As String = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "AkilliTahtaKilit")
-        If args.Length > 0 AndAlso Not String.IsNullOrWhiteSpace(args(0)) Then target = args(0).Trim().Trim(""""c)
-
+    Friend Function KurulumuCalistir(target As String) As Integer
         Dim usbDir As String = AppDomain.CurrentDomain.BaseDirectory
         Dim payload As String = Path.Combine(usbDir, "payload")
         If Not File.Exists(Path.Combine(payload, MAIN_EXE)) Then
             Log($"HATA: payload bulunamadi: {payload}\{MAIN_EXE}")
             Log("USB duzeni: kur.exe yaninda 'payload' klasoru olmali.")
-            Console.WriteLine("Cikmak icin Enter...")
-            Console.ReadLine()
             Return 1
         End If
 
@@ -365,8 +376,6 @@ Module Program
 
         Log("2/5 Bagimlilik kontrolu...")
         If Not EnsureRuntime() Then
-            Console.WriteLine("Cikmak icin Enter...")
-            Console.ReadLine()
             Return 1
         End If
         ' PDF goruntuleyici (WebView2) yoksa kur (Evergreen Standalone).
@@ -423,8 +432,6 @@ Module Program
             Log("Klasor yazma izinleri (Users:Modify) verildi.")
         Catch ex As Exception
             Log($"HATA: Kopyalama basarisiz: {ex.Message}")
-            Console.WriteLine("Cikmak icin Enter...")
-            Console.ReadLine()
             Return 1
         End Try
 
@@ -618,8 +625,6 @@ Module Program
             Process.Start(Path.Combine(target, MAIN_EXE))
         Catch ex As Exception
             Log($"HATA: Program baslatilamadi: {ex.Message}")
-            Console.WriteLine("Cikmak icin Enter...")
-            Console.ReadLine()
             Return 1
         End Try
 

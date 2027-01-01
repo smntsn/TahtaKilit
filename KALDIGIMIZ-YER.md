@@ -81,7 +81,13 @@
   USB/ag dosyasi okuma KALDIRILDI. Kod: E422 duyuru
 - PerformShutdown korumali; yakalanmayan hata kilit.log'a duser, program ayakta kalir
 
-## kur.exe (USB kokunde tek dosya)
+## kur.exe (USB kokunde tek dosya) - ARTIK GRAFIK ARAYUZLU (2027.01.01)
+- KurForm.vb: WinForms penceresi, hedef klasor secimi, canli log + ilerleme
+  cubugu (1/5..5/5 adimlarindan). Tum kurulum mantigi aynen Program.vb'de
+  (KurulumuCalistir); konsol beklemeleri kaldirildi, pencere bitene kadar acik.
+- Windows 11 x64: PlatformTarget x64, app.manifest (Win10/11 supportedOS,
+  PerMonitorV2 DPI, longPathAware), PE subsystem GUI dogrulandi. Yukselme
+  (runas) mantigi ayni. USB\kur.exe yeni GUI build ile yenilendi.
 - oldur (watchdog once) -> .NET 10 kontrol/kurulum (2dk bekle-tekrar-dene)
   -> yedekle -> payload kopyala -> 2 Run kaydi -> version.txt AppVersion
   -> firewall 47820/TCP -> totp-secret.txt varsa secret yaz (opsiyonel;
