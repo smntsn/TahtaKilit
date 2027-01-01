@@ -159,6 +159,29 @@ Public Class Form1
     Private WithEvents _kilitPillLbl As New Label()
     ' 0 = mavi isik (varsayilan), 1 = gorsel (Bing), 2 = duz koyu gri (projeksiyon)
     Private _arkaPlanMod As Integer = 0
+    ' Hava durumu efektleri (kar/yagmur/firtina/gunes): sprite tabanli, dusuk FPS.
+    Private WithEvents TimerHavaEfekti As New Timer()
+    Private _animasyonKapali As Boolean = False
+    Private _efektTip As Integer = 0
+    Private _efektIlklendi As Boolean = False
+    Private _efGenislik As Integer = 0
+    Private _efYukseklik As Integer = 0
+    Private _efTick As Integer = 0
+    Private ReadOnly _efRandom As New Random()
+    Private _efX As Single()
+    Private _efY As Single()
+    Private _efHiz As Single()
+    Private _efBoyut As Single()
+    Private _efFaz As Single()
+    Private _karSprite As Bitmap = Nothing
+    Private _yagmurSprite As Bitmap = Nothing
+    Private _gunesSprite As Bitmap = Nothing
+    Private _simsekKalan As Integer = 0
+    Private _simsekSayac As Integer = 0
+    ' Arka plan cache (gradyan/gorsel bir kez cizilir, sonra blit).
+    Private _bgCache As Bitmap = Nothing
+    Private _bgCacheMod As Integer = -1
+    Private _bgCacheImg As Image = Nothing
     Private WithEvents FlowForecast As New FlowLayoutPanel()
     Private WithEvents LblWeatherCredit As New Label()
 
@@ -444,6 +467,10 @@ Public Class Form1
         Catch
             _arkaPlanMod = 0
         End Try
+        Try
+            _animasyonKapali = Convert.ToInt32(GetRegistrySetting("AnimasyonKapali", 0)) = 1
+        Catch
+        End Try
         If _arkaPlanMod = 1 Then
             Await SetBingBackground()
             If Me.BackgroundImage Is Nothing Then _arkaPlanMod = 0
@@ -552,6 +579,7 @@ Public Class Form1
         NotifyIcon1.Visible = True
         TimerSaat.Start()
         TimerHavaDurumu.Start()
+        HavaEfektiGuncelle()
 
         Me.Update()
         AdjustControlPositions()
@@ -584,6 +612,7 @@ Public Class Form1
         SonKilitDurumuAcik = True
         TimerSaat.Start() ' Saat timeri arka planda çalışmaya devam etmeli (Süre kontrolü için)
         TimerHavaDurumu.Stop()
+        TimerHavaEfekti.Stop()
         TimerAutoShutdown.Stop()
         ShutdownHoldCancel()
         LblShutdownCountdown.Visible = False
@@ -857,72 +886,88 @@ Public Class Form1
     ' Bing arkaplani seciliyse ona dokunulmaz.
     Protected Overrides Sub OnPaintBackground(e As PaintEventArgs)
         Try
-            If Me.BackgroundImage IsNot Nothing Then
-                MyBase.OnPaintBackground(e)
-                ' Gorsel arkaplanda okunabilirlik icin TEK parca cok-durakli dikey gradyan:
-                ' ust kenar koyu, ortada (saat arkasinda) koyu, alt kenar koyu; arada seffaf.
-                ' Tek fill oldugu icin bant/dikis cizgisi olusmaz.
-                Dim wi As Integer = Me.ClientSize.Width
-                Dim hi As Integer = Me.ClientSize.Height
-                If wi > 0 AndAlso hi > 0 Then
-                    Using br As New Drawing2D.LinearGradientBrush(
-                            New Rectangle(0, 0, wi, hi), Color.Black, Color.Black, Drawing2D.LinearGradientMode.Vertical)
-                        Dim cb As New Drawing2D.ColorBlend(6)
-                        cb.Colors = New Color() {
-                            Color.FromArgb(140, 0, 0, 0),
-                            Color.FromArgb(0, 0, 0, 0),
-                            Color.FromArgb(150, 0, 0, 0),
-                            Color.FromArgb(150, 0, 0, 0),
-                            Color.FromArgb(0, 0, 0, 0),
-                            Color.FromArgb(185, 0, 0, 0)}
-                        cb.Positions = New Single() {0.0F, 0.13F, 0.32F, 0.58F, 0.80F, 1.0F}
-                        br.InterpolationColors = cb
-                        e.Graphics.FillRectangle(br, New Rectangle(0, 0, wi, hi))
-                    End Using
-                End If
-                Return
-            End If
-            ' Duz koyu gri mod (projeksiyonda goz yormaz; isik efekti yok)
-            If _arkaPlanMod = 2 Then
-                e.Graphics.Clear(Color.FromArgb(19, 19, 21))
-                Return
-            End If
             Dim w As Integer = Me.ClientSize.Width
             Dim h As Integer = Me.ClientSize.Height
             If w <= 0 OrElse h <= 0 Then Return
-            e.Graphics.Clear(Color.Black)
-
-            ' Ust-orta mavi isik
-            Dim cx As Integer = w \ 2
-            Dim cy As Integer = CInt(h * 0.40)
-            Dim rad As Integer = CInt(Math.Max(w, h) * 0.58)
-            Using yol As New Drawing2D.GraphicsPath()
-                yol.AddEllipse(cx - rad, cy - rad, rad * 2, rad * 2)
-                Using pg As New Drawing2D.PathGradientBrush(yol)
-                    pg.CenterPoint = New PointF(cx, cy)
-                    pg.CenterColor = Color.FromArgb(42, 45, 92, 255)
-                    pg.SurroundColors = New Color() {Color.FromArgb(0, 10, 20, 40)}
-                    e.Graphics.FillPath(pg, yol)
-                End Using
-            End Using
-
-            ' Alt-orta hafif serin isik
-            Dim cy2 As Integer = CInt(h * 1.08)
-            Using yol As New Drawing2D.GraphicsPath()
-                yol.AddEllipse(cx - rad, cy2 - rad, rad * 2, rad * 2)
-                Using pg As New Drawing2D.PathGradientBrush(yol)
-                    pg.CenterPoint = New PointF(cx, cy2)
-                    pg.CenterColor = Color.FromArgb(26, 14, 165, 233)
-                    pg.SurroundColors = New Color() {Color.FromArgb(0, 0, 0, 0)}
-                    e.Graphics.FillPath(pg, yol)
-                End Using
-            End Using
+            ' Arka plan (gradyan/gorsel) bir kez bitmap'e cizilir; sonraki
+            ' boyamalar sadece blit. Boyut/mod/gorsel degisince yeniden kurulur.
+            If _bgCache Is Nothing OrElse _bgCache.Width <> w OrElse _bgCache.Height <> h OrElse
+               _bgCacheMod <> _arkaPlanMod OrElse _bgCacheImg IsNot Me.BackgroundImage Then
+                BgCacheOlustur(w, h)
+            End If
+            If _bgCache Is Nothing Then
+                MyBase.OnPaintBackground(e)
+                Return
+            End If
+            Dim clip As Rectangle = e.ClipRectangle
+            If clip.Width > 0 AndAlso clip.Height > 0 Then
+                e.Graphics.DrawImage(_bgCache, clip, clip, GraphicsUnit.Pixel)
+            Else
+                e.Graphics.DrawImage(_bgCache, 0, 0)
+            End If
+            ' Hava durumu efekti arka planin hemen ustune (kontrollerin altina) cizilir;
+            ' seffaf kontroller arka plani yeniden boyarken de efekt gorunur kalir.
+            EfektCiz(e.Graphics)
         Catch
             Try
                 MyBase.OnPaintBackground(e)
             Catch
             End Try
         End Try
+    End Sub
+
+    Private Sub BgCacheOlustur(w As Integer, h As Integer)
+        Dim eski As Bitmap = _bgCache
+        _bgCache = New Bitmap(w, h)
+        Using g As Graphics = Graphics.FromImage(_bgCache)
+            If Me.BackgroundImage IsNot Nothing Then
+                g.DrawImage(Me.BackgroundImage, New Rectangle(0, 0, w, h))
+                ' Gorsel arkaplanda okunabilirlik icin TEK parca cok-durakli dikey gradyan.
+                Using br As New Drawing2D.LinearGradientBrush(
+                        New Rectangle(0, 0, w, h), Color.Black, Color.Black, Drawing2D.LinearGradientMode.Vertical)
+                    Dim cb As New Drawing2D.ColorBlend(6)
+                    cb.Colors = New Color() {
+                        Color.FromArgb(140, 0, 0, 0),
+                        Color.FromArgb(0, 0, 0, 0),
+                        Color.FromArgb(150, 0, 0, 0),
+                        Color.FromArgb(150, 0, 0, 0),
+                        Color.FromArgb(0, 0, 0, 0),
+                        Color.FromArgb(185, 0, 0, 0)}
+                    cb.Positions = New Single() {0.0F, 0.13F, 0.32F, 0.58F, 0.80F, 1.0F}
+                    br.InterpolationColors = cb
+                    g.FillRectangle(br, New Rectangle(0, 0, w, h))
+                End Using
+            ElseIf _arkaPlanMod = 2 Then
+                g.Clear(Color.FromArgb(19, 19, 21))
+            Else
+                g.Clear(Color.Black)
+                Dim cx As Integer = w \ 2
+                Dim cy As Integer = CInt(h * 0.40)
+                Dim rad As Integer = CInt(Math.Max(w, h) * 0.58)
+                Using yol As New Drawing2D.GraphicsPath()
+                    yol.AddEllipse(cx - rad, cy - rad, rad * 2, rad * 2)
+                    Using pg As New Drawing2D.PathGradientBrush(yol)
+                        pg.CenterPoint = New PointF(cx, cy)
+                        pg.CenterColor = Color.FromArgb(42, 45, 92, 255)
+                        pg.SurroundColors = New Color() {Color.FromArgb(0, 10, 20, 40)}
+                        g.FillPath(pg, yol)
+                    End Using
+                End Using
+                Dim cy2 As Integer = CInt(h * 1.08)
+                Using yol As New Drawing2D.GraphicsPath()
+                    yol.AddEllipse(cx - rad, cy2 - rad, rad * 2, rad * 2)
+                    Using pg As New Drawing2D.PathGradientBrush(yol)
+                        pg.CenterPoint = New PointF(cx, cy2)
+                        pg.CenterColor = Color.FromArgb(26, 14, 165, 233)
+                        pg.SurroundColors = New Color() {Color.FromArgb(0, 0, 0, 0)}
+                        g.FillPath(pg, yol)
+                    End Using
+                End Using
+            End If
+        End Using
+        _bgCacheMod = _arkaPlanMod
+        _bgCacheImg = Me.BackgroundImage
+        If eski IsNot Nothing Then eski.Dispose()
     End Sub
 
     Private Sub SetWebBrowserFeatures()
@@ -947,6 +992,7 @@ Public Class Form1
         Me.ShowInTaskbar = False
 
         TimerSaat.Interval = 1000
+        TimerHavaEfekti.Interval = 100
         TimerHavaDurumu.Interval = 1800000
 
         ' TimerManualUnlock İPTAL EDİLDİ - TimerSaat KULLANILIYOR
@@ -1604,6 +1650,7 @@ Public Class Form1
                 TxtPassword.Clear()
                 AdjustControlPositions()
             End If
+            HavaEfektiGuncelle()
         End If
     End Sub
 
@@ -4462,6 +4509,7 @@ Public Class Form1
             SaveRegistrySetting("ShowBingImage", If(_arkaPlanMod = 1, 1, 0))
             BtnBackgroundToggle.Text = ArkaPlanButonMetni()
             Me.Invalidate()
+            HavaEfektiGuncelle()
             AdjustControlPositions()
         Catch
         End Try
@@ -4504,11 +4552,13 @@ Public Class Form1
             BtnToggleWeather.Text = "⛅ Hava Durumu Gizle"
             SaveRegistrySetting("ShowWeather", 1)
         End If
+        HavaEfektiGuncelle()
         AdjustControlPositions()
     End Sub
 
     Private Sub BtnHidePassword_Click(sender As Object, e As EventArgs) Handles BtnHidePassword.Click
         PnlPassword.Visible = False
+        HavaEfektiGuncelle()
         AdjustControlPositions()
     End Sub
 
@@ -4637,6 +4687,193 @@ Public Class Form1
         End Select
     End Function
 
+    ' ===== Hava durumu efektleri: onceden hazir sprite'lar, dusuk FPS, az sayida parcacik.
+    ' Tip: 0 yok, 1 kar, 2 yagmur, 3 firtina (yagmur+simsek), 4 gunes parlamasi.
+    Private Function EfektTipKoddan(kod As Integer) As Integer
+        Select Case kod
+            Case 71, 73, 75, 77, 85, 86
+                Return 1
+            Case 51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82
+                Return 2
+            Case 95, 96, 97, 99
+                Return 3
+            Case 0, 1
+                Return 4
+            Case Else
+                Return 0
+        End Select
+    End Function
+
+    Private Function EfektSartlariUygun() As Boolean
+        Return _efektTip > 0 AndAlso Not _animasyonKapali AndAlso FlowForecast.Visible AndAlso
+               Me.Visible AndAlso IsScreenLocked AndAlso _arkaPlanMod <> 2 AndAlso Not PnlPassword.Visible
+    End Function
+
+    Private Sub HavaEfektiGuncelle()
+        Try
+            If EfektSartlariUygun() Then
+                Dim w As Integer = Me.ClientSize.Width, h As Integer = Me.ClientSize.Height
+                If Not _efektIlklendi OrElse _efGenislik <> w OrElse _efYukseklik <> h Then
+                    EfektParcacikIlklendir(w, h)
+                End If
+                TimerHavaEfekti.Interval = If(_efektTip = 1, 100, If(_efektTip = 4, 200, 50))
+                If Not TimerHavaEfekti.Enabled Then TimerHavaEfekti.Start()
+            Else
+                TimerHavaEfekti.Stop()
+            End If
+        Catch
+        End Try
+    End Sub
+
+    Private Sub EfektParcacikIlklendir(w As Integer, h As Integer)
+        Dim adet As Integer = If(_efektTip = 1, 55, If(_efektTip = 3, 55, 45))
+        ReDim _efX(adet - 1) : ReDim _efY(adet - 1) : ReDim _efHiz(adet - 1)
+        ReDim _efBoyut(adet - 1) : ReDim _efFaz(adet - 1)
+        For i As Integer = 0 To adet - 1
+            _efX(i) = _efRandom.Next(0, Math.Max(1, w))
+            _efY(i) = _efRandom.Next(0, Math.Max(1, h))
+            If _efektTip = 1 Then
+                _efHiz(i) = CSng(1.2 + _efRandom.NextDouble() * 2.2)
+                _efBoyut(i) = CSng(6 + _efRandom.Next(0, 12))
+            Else
+                _efHiz(i) = CSng(16 + _efRandom.Next(0, 15))
+                _efBoyut(i) = 1.0F
+            End If
+            _efFaz(i) = CSng(_efRandom.NextDouble() * 6.283)
+        Next
+        _efGenislik = w : _efYukseklik = h : _efektIlklendi = True
+        _simsekKalan = 0 : _simsekSayac = 140 + _efRandom.Next(0, 200)
+    End Sub
+
+    Private Function KarSprite() As Bitmap
+        If _karSprite IsNot Nothing Then Return _karSprite
+        _karSprite = New Bitmap(16, 16)
+        Using g As Graphics = Graphics.FromImage(_karSprite)
+            g.SmoothingMode = Drawing2D.SmoothingMode.AntiAlias
+            g.Clear(Color.Transparent)
+            Using b1 As New SolidBrush(Color.FromArgb(45, 255, 255, 255))
+                g.FillEllipse(b1, 0, 0, 16, 16)
+            End Using
+            Using b2 As New SolidBrush(Color.FromArgb(110, 255, 255, 255))
+                g.FillEllipse(b2, 3, 3, 10, 10)
+            End Using
+            Using b3 As New SolidBrush(Color.FromArgb(200, 255, 255, 255))
+                g.FillEllipse(b3, 5, 5, 6, 6)
+            End Using
+            Using b4 As New SolidBrush(Color.FromArgb(255, 255, 255, 255))
+                g.FillEllipse(b4, 6, 6, 4, 4)
+            End Using
+        End Using
+        Return _karSprite
+    End Function
+
+    Private Function YagmurSprite() As Bitmap
+        If _yagmurSprite IsNot Nothing Then Return _yagmurSprite
+        _yagmurSprite = New Bitmap(20, 26)
+        Using g As Graphics = Graphics.FromImage(_yagmurSprite)
+            g.SmoothingMode = Drawing2D.SmoothingMode.AntiAlias
+            g.Clear(Color.Transparent)
+            Using p1 As New Pen(Color.FromArgb(120, 170, 205, 240), 2.0F) With {.StartCap = Drawing2D.LineCap.Round, .EndCap = Drawing2D.LineCap.Round}
+                g.DrawLine(p1, 16, 2, 5, 24)
+            End Using
+            Using p2 As New Pen(Color.FromArgb(210, 220, 240, 255), 1.0F) With {.StartCap = Drawing2D.LineCap.Round, .EndCap = Drawing2D.LineCap.Round}
+                g.DrawLine(p2, 15, 4, 6, 22)
+            End Using
+        End Using
+        Return _yagmurSprite
+    End Function
+
+    Private Function GunesSprite() As Bitmap
+        If _gunesSprite IsNot Nothing Then Return _gunesSprite
+        _gunesSprite = New Bitmap(256, 256)
+        Using g As Graphics = Graphics.FromImage(_gunesSprite)
+            g.Clear(Color.Transparent)
+            Using yol As New Drawing2D.GraphicsPath()
+                yol.AddEllipse(0, 0, 256, 256)
+                Using pg As New Drawing2D.PathGradientBrush(yol)
+                    pg.CenterPoint = New PointF(118, 112)
+                    pg.CenterColor = Color.FromArgb(160, 255, 222, 150)
+                    pg.SurroundColors = New Color() {Color.FromArgb(0, 255, 190, 90)}
+                    g.FillPath(pg, yol)
+                End Using
+            End Using
+        End Using
+        Return _gunesSprite
+    End Function
+
+    Private Sub EfektCiz(g As Graphics)
+        If _efektTip = 0 OrElse Not _efektIlklendi OrElse _efX Is Nothing OrElse _animasyonKapali OrElse
+           Not FlowForecast.Visible OrElse _arkaPlanMod = 2 OrElse Not IsScreenLocked Then Return
+        Select Case _efektTip
+            Case 1
+                Dim spr As Bitmap = KarSprite()
+                For i As Integer = 0 To _efX.Length - 1
+                    Dim b As Integer = CInt(_efBoyut(i))
+                    If b < 3 Then b = 3
+                    g.DrawImage(spr, CInt(_efX(i) - b / 2), CInt(_efY(i) - b / 2), b, b)
+                Next
+            Case 2, 3
+                Dim spr As Bitmap = YagmurSprite()
+                For i As Integer = 0 To _efX.Length - 1
+                    g.DrawImage(spr, CInt(_efX(i)), CInt(_efY(i)), 20, 26)
+                Next
+                If _efektTip = 3 AndAlso _simsekKalan > 0 Then
+                    Using br As New SolidBrush(Color.FromArgb(65, 195, 210, 255))
+                        g.FillRectangle(br, 0, 0, _efGenislik, _efYukseklik)
+                    End Using
+                End If
+            Case 4
+                Dim olcek As Single = CSng(1.0 + 0.05 * Math.Sin(_efTick * 0.22))
+                Dim boyut As Integer = CInt(430 * olcek)
+                g.DrawImage(GunesSprite(), New Rectangle(-110, -120, boyut, boyut))
+        End Select
+    End Sub
+
+    Private Sub TimerHavaEfekti_Tick(sender As Object, e As EventArgs) Handles TimerHavaEfekti.Tick
+        Try
+            If Not EfektSartlariUygun() Then
+                TimerHavaEfekti.Stop()
+                Return
+            End If
+            _efTick += 1
+            Dim w As Integer = Me.ClientSize.Width, h As Integer = Me.ClientSize.Height
+            If _efektTip = 1 AndAlso _efX IsNot Nothing Then
+                For i As Integer = 0 To _efX.Length - 1
+                    _efY(i) += _efHiz(i)
+                    _efX(i) += CSng(Math.Sin(_efTick * 0.08 + _efFaz(i)) * 0.7)
+                    If _efY(i) > h + 16 Then
+                        _efY(i) = -16
+                        _efX(i) = _efRandom.Next(0, Math.Max(1, w))
+                    End If
+                    If _efX(i) < -16 Then _efX(i) = w + 16
+                    If _efX(i) > w + 16 Then _efX(i) = -16
+                Next
+            ElseIf (_efektTip = 2 OrElse _efektTip = 3) AndAlso _efX IsNot Nothing Then
+                For i As Integer = 0 To _efX.Length - 1
+                    _efY(i) += _efHiz(i)
+                    _efX(i) -= _efHiz(i) * 0.22F
+                    If _efY(i) > h + 30 OrElse _efX(i) < -30 Then
+                        _efY(i) = -30 - _efRandom.Next(0, 60)
+                        _efX(i) = _efRandom.Next(0, Math.Max(1, w + 120))
+                    End If
+                Next
+                If _efektTip = 3 Then
+                    If _simsekKalan > 0 Then
+                        _simsekKalan -= 1
+                    Else
+                        _simsekSayac -= 1
+                        If _simsekSayac <= 0 Then
+                            _simsekKalan = 2
+                            _simsekSayac = 140 + _efRandom.Next(0, 220)
+                        End If
+                    End If
+                End If
+            End If
+            Me.Invalidate()
+        Catch
+        End Try
+    End Sub
+
     Private Async Function GetWeatherAsync(city As String) As Task
         ' Open-Meteo: API anahtari gerekmez (ucretsiz katman, CC BY 4.0).
         ' city parametresi artik kullanilmaz; konum sabit Iznik koordinati.
@@ -4664,11 +4901,21 @@ Public Class Form1
                 End Using
                 If liste.Count = 0 Then Exit Function
                 If Me.IsDisposed OrElse Not Me.IsHandleCreated Then Exit Function
+                _efektTip = EfektTipKoddan(liste(0).Kod)
+                _efektIlklendi = False
                 If Me.InvokeRequired Then
                     Me.Invoke(Sub() RenderForecast(liste))
                 Else
                     RenderForecast(liste)
                 End If
+                Try
+                    If Me.InvokeRequired Then
+                        Me.BeginInvoke(Sub() HavaEfektiGuncelle())
+                    Else
+                        HavaEfektiGuncelle()
+                    End If
+                Catch
+                End Try
             End Using
         Catch
         Finally

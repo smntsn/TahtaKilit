@@ -236,6 +236,14 @@ cache'lenir, eski client bos doner). Controller listesinde "Marka / Model"
 sutunu: "<uretici urun> • <panel kodu ad>" (yoksa "?"). Model-ozel fix/
 ozelliklerde bu bilgi kullanilacak. USB\TahtaController.exe yenilendi;
 client tarafi bir sonraki release/USB kurulumuyla tahtalara gider.
+Hava efektleri (2027.01.01): bugunun WMO koduna gore sprite tabanli
+kar (55 parcacik, 10fps) / yagmur (45, 20fps) / firtina (yagmur + 2 karelik
+simsek parlamasi) / gunes (sol ustte nabiz atan parlamada sprite).
+Arka plan artik bitmap cache'li (gradyan/gorsel bir kez cizilir);
+efekt OnPaintBackground'da arka planin ustune, kontrollerin altina cizilir
+(seffaf kontrollerde de gorunur bozulmaz). Efekt yalnizca hava durumu
+aciksa + kilitliyken + mod!=2 (projeksiyon) calisir; pad acikken ve kilit
+acilinca timer durur. Kapatma: registry AnimasyonKapali=1.
 
 - Not: eski "karar penceresi (Kilit Ekranda Goster / Belgelere Kaydet / ...)"
   maddesi gecersiz; dosyalar OTOMATIK oturum kullanicisinin Belgeler'ine kaydedilir,
