@@ -4,10 +4,11 @@
 '  - Acilistan ILK_GECIKME_SN saniye sonra bir kez, sonra 6 saatte bir
 '    reposunun "latest" release'ini sorgular.
 '  - Release etiketi (surum) mevcut AppVersion'dan buyukse zip asset'i
-'    indirir, SHA-256 dogrular (asset digest veya SHA256SUMS.txt),
-'    dogrulaninca controller push'undakiyle ayni hattan ajana devreder
-'    (AgGuncelleme.Uygula -> TahtaAgent applyupdate -> kendini yeniden
-'    baslatir). Arayuze dokunmaz; her sey kilit.log'a E424 ile duser.
+'    indirir ve SHA-256 dogrular (asset digest veya SHA256SUMS.txt) ama
+'    KURMAZ: paket hazir bekler, kilit ekraninin altinda "yeni surum
+'    bulundu" banner'i cikar. Kullanici dokunup onay verirse
+'    YukleneniUygula ayni hattan ajana devreder (Uygula -> applyupdate).
+'    Daha once indirilmis paket hash'i tutarsa tekrar indirilmez.
 '  - Kapatma: registry GithubGuncellemeKapali=1 (controller yazabilir).
 '    DevMod=1 veya debugger bagliysa da atlanir.
 '  - Ajana devir icin TOTP/imza secret'i gerekir; EtkinBase32 bos ise
@@ -28,6 +29,45 @@ Friend Module GithubGuncelleme
     Private _basladi As Boolean = False
     Private _calisiyor As Boolean = False
     Private ReadOnly _kapi As New Object()
+
+    ' Indirilmis ama kullanici onayina bekleyen guncelleme (Form1 banner'i okur).
+    Friend BekleyenVer As String = ""
+    Friend BekleyenZip As String = ""
+    Friend BekleyenSha As String = ""
+
+    Friend ReadOnly Property HazirBekliyor() As Boolean
+        Get
+            Return BekleyenVer <> "" AndAlso BekleyenZip <> "" AndAlso File.Exists(BekleyenZip)
+        End Get
+    End Property
+
+    Private Function DosyaSha256(yol As String) As String
+        Try
+            Using fs As New FileStream(yol, FileMode.Open, FileAccess.Read, FileShare.Read)
+                Using h As SHA256 = SHA256.Create()
+                    Return BitConverter.ToString(h.ComputeHash(fs)).Replace("-", "").ToLowerInvariant()
+                End Using
+            End Using
+        Catch
+            Return ""
+        End Try
+    End Function
+
+    Friend Function YukleneniUygula() As Boolean
+        If Not HazirBekliyor Then Return False
+        Dim sonuc As String = AgGuncelleme.Uygula(BekleyenVer, BekleyenZip, BekleyenSha)
+        Dim ok As Boolean = False
+        Dim msg As String = sonuc
+        Try
+            Using d2 As JsonDocument = JsonDocument.Parse(sonuc)
+                ok = d2.RootElement.GetProperty("ok").GetBoolean()
+                msg = d2.RootElement.GetProperty("msg").GetString()
+            End Using
+        Catch
+        End Try
+        AgGuncelleme.HataKaydet("E424", "github devir sonucu ok=" & ok.ToString() & ": " & msg)
+        Return ok
+    End Function
 
     Public Sub Baslat()
         SyncLock _kapi
@@ -169,47 +209,49 @@ Friend Module GithubGuncelleme
                     End Try
                 End If
 
-                AgGuncelleme.HataKaydet("E424", "github guncelleme bulundu v" & tagVer & ", indiriliyor: " & zipAd)
                 Dim stg As String = AgGuncelleme.StagingDir()
                 Directory.CreateDirectory(stg)
                 Dim zipYolu As String = Path.Combine(stg, "github-paket.zip")
-                Try
-                    If File.Exists(zipYolu) Then File.Delete(zipYolu)
-                Catch
-                End Try
-                Using r2 = Await client.GetAsync(zipUrl, HttpCompletionOption.ResponseHeadersRead)
-                    r2.EnsureSuccessStatusCode()
-                    Using fs As New FileStream(zipYolu, FileMode.Create, FileAccess.Write, FileShare.None, 65536, True)
-                        Await r2.Content.CopyToAsync(fs)
-                    End Using
-                End Using
-
                 Dim shaHex As String = ""
-                Using fs2 As New FileStream(zipYolu, FileMode.Open, FileAccess.Read, FileShare.Read)
-                    Using h As SHA256 = SHA256.Create()
-                        shaHex = BitConverter.ToString(h.ComputeHash(fs2)).Replace("-", "").ToLowerInvariant()
+                Dim mevcutSha As String = ""
+                If beklenenSha <> "" AndAlso File.Exists(zipYolu) Then
+                    mevcutSha = DosyaSha256(zipYolu)
+                End If
+                If mevcutSha <> "" AndAlso mevcutSha.Equals(beklenenSha, StringComparison.OrdinalIgnoreCase) Then
+                    shaHex = mevcutSha
+                    AgGuncelleme.HataKaydet("E424", "github: v" & tagVer & " paketi zaten indirilmis, indirme atlandi")
+                Else
+                    AgGuncelleme.HataKaydet("E424", "github guncelleme bulundu v" & tagVer & ", indiriliyor: " & zipAd)
+                    Try
+                        If File.Exists(zipYolu) Then File.Delete(zipYolu)
+                    Catch
+                    End Try
+                    Using r2 = Await client.GetAsync(zipUrl, HttpCompletionOption.ResponseHeadersRead)
+                        r2.EnsureSuccessStatusCode()
+                        Using fs As New FileStream(zipYolu, FileMode.Create, FileAccess.Write, FileShare.None, 65536, True)
+                            Await r2.Content.CopyToAsync(fs)
+                        End Using
                     End Using
-                End Using
+                    shaHex = DosyaSha256(zipYolu)
+                End If
                 Dim mb As Double = Math.Round(New FileInfo(zipYolu).Length / 1048576.0, 1)
                 If beklenenSha <> "" AndAlso Not beklenenSha.Equals(shaHex, StringComparison.OrdinalIgnoreCase) Then
                     AgGuncelleme.HataKaydet("E424", "github: SHA uyumsuz! beklenen=" & beklenenSha & " bulunan=" & shaHex & " - guncelleme IPTAL")
-                    Try : File.Delete(zipYolu) : Catch : End Try
+                    Try
+                        File.Delete(zipYolu)
+                    Catch
+                    End Try
                     Return
                 End If
                 If beklenenSha = "" Then
                     AgGuncelleme.HataKaydet("E424", "github: uyari checksum asset'i yok, dogrulanmadan devam")
                 End If
-                AgGuncelleme.HataKaydet("E424", "github: v" & tagVer & " indirildi (" & mb.ToString(System.Globalization.CultureInfo.InvariantCulture) & " MB, sha ok), ajana devrediliyor")
-                Dim sonuc As String = AgGuncelleme.Uygula(tagVer, zipYolu, shaHex)
-                Dim ok As Boolean = False, msg As String = sonuc
-                Try
-                    Using d2 As JsonDocument = JsonDocument.Parse(sonuc)
-                        ok = d2.RootElement.GetProperty("ok").GetBoolean()
-                        msg = d2.RootElement.GetProperty("msg").GetString()
-                    End Using
-                Catch
-                End Try
-                AgGuncelleme.HataKaydet("E424", "github devir sonucu ok=" & ok.ToString() & ": " & msg)
+                ' Otomatik kurulmaz: paket hazir bekler, kilit ekraninda banner gosterilir;
+                ' kullanici dokunup onay verirse YukleneniUygula ajana devreder.
+                BekleyenVer = tagVer
+                BekleyenZip = zipYolu
+                BekleyenSha = shaHex
+                AgGuncelleme.HataKaydet("E424", "github: v" & tagVer & " indirildi (" & mb.ToString(System.Globalization.CultureInfo.InvariantCulture) & " MB, sha ok), kullanici onayi bekleniyor")
             End Using
         Finally
             Try

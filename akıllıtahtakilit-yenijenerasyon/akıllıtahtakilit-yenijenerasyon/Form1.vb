@@ -237,6 +237,8 @@ Partial Public Class Form1
     Private WithEvents BtnKapat As New Button()
     Private WithEvents LblGelistirmeUyarisi As New Label()
     Private WithEvents LblVersiyon As New Label()
+    Private WithEvents LblGuncellemeBanner As New Label()
+    Private _bannerReddedildi As Boolean = False
     Private WithEvents LblIP As New Label()
     Private _sonIP As String = ""
     Private _saatSayac As Integer = 0
@@ -1422,6 +1424,18 @@ Partial Public Class Form1
             .AutoSize = True
         End With
 
+        With LblGuncellemeBanner
+            .Text = ""
+            .BackColor = Color.FromArgb(120, 82, 10)
+            .ForeColor = Color.FromArgb(253, 224, 171)
+            .Font = GetScaledFont("Segoe UI Semibold", 11, FontStyle.Bold)
+            .TextAlign = ContentAlignment.MiddleCenter
+            .AutoSize = False
+            .Size = New Size(S(420), S(36))
+            .Cursor = Cursors.Hand
+            .Visible = False
+        End With
+
         With LblIP
             .ForeColor = Color.FromArgb(192, 206, 228)
             .BackColor = Color.FromArgb(30, 40, 62)
@@ -1709,6 +1723,7 @@ Partial Public Class Form1
         Me.Controls.Add(FlowForecast)
         Me.Controls.Add(LblWeatherCredit)
         Me.Controls.Add(LblVersiyon)
+        Me.Controls.Add(LblGuncellemeBanner)
         Me.Controls.Add(LblIP)
         Me.Controls.Add(BtnKapat)
         Me.Controls.Add(LblGelistirmeUyarisi)
@@ -1804,6 +1819,9 @@ Partial Public Class Form1
         VideoSureGuncelle()
         _saatSayac += 1
         If _saatSayac = 1 OrElse _saatSayac Mod 30 = 0 Then IPGuncelle()
+        If GithubGuncelleme.HazirBekliyor AndAlso Not _bannerReddedildi AndAlso IsScreenLocked AndAlso Not LblGuncellemeBanner.Visible Then
+            GuncellemeBannerGoster()
+        End If
         If _saatSayac Mod 60 = 0 Then Dokunmatik.BekciKontrol()
         ' Sessiz saat denetimi: acilista 60sn bekle (ag otursun), sonra 5dk'da bir.
         ' Fark buyukse buton gorunur olur, degilse gizli kalir.
@@ -2194,6 +2212,12 @@ Partial Public Class Form1
             LblVersiyon.Location = New Point(Me.ClientSize.Width - LblVersiyon.Width - S(10), WbMarquee.Top - LblVersiyon.Height - S(5))
         Else
             LblVersiyon.Location = New Point(Me.ClientSize.Width - LblVersiyon.Width - S(10), Me.ClientSize.Height - LblVersiyon.Height - S(10))
+        End If
+
+        If LblGuncellemeBanner.Visible Then
+            LblGuncellemeBanner.Left = (Me.ClientSize.Width - LblGuncellemeBanner.Width) \ 2
+            LblGuncellemeBanner.Top = Me.ClientSize.Height - bottomMargin - LblGuncellemeBanner.Height - S(8)
+            LblGuncellemeBanner.BringToFront()
         End If
         ' IP: sol ustte chip (mockup)
         LblIP.Location = New Point(S(24), S(24))
@@ -4679,6 +4703,38 @@ Partial Public Class Form1
         PnlPassword.Visible = False
         HavaEfektiGuncelle()
         AdjustControlPositions()
+    End Sub
+
+    ' Gunceleme banner'i: indirilmis paketin hazir oldugunu alt kisimda gosterir.
+    Private Sub GuncellemeBannerGoster()
+        Try
+            LblGuncellemeBanner.Text = "⬇ Yeni sürüm bulundu (v" & GithubGuncelleme.BekleyenVer & ") — güncellemek için dokunun"
+            Dim olcu As SizeF = TextRenderer.MeasureText(LblGuncellemeBanner.Text, LblGuncellemeBanner.Font)
+            LblGuncellemeBanner.Width = CInt(olcu.Width) + S(36)
+            LblGuncellemeBanner.Height = S(36)
+            YuvarlakYap(LblGuncellemeBanner, S(18))
+            LblGuncellemeBanner.Visible = True
+            AdjustControlPositions()
+        Catch
+        End Try
+    End Sub
+
+    Private Sub LblGuncellemeBanner_Click(sender As Object, e As EventArgs) Handles LblGuncellemeBanner.Click
+        If Not GithubGuncelleme.HazirBekliyor Then Exit Sub
+        Dim ver As String = GithubGuncelleme.BekleyenVer
+        Dim yanit As DialogResult = MessageBox.Show(Me,
+            "v" & ver & " güncellemesi şimdi yüklensin mi?" & vbCrLf & vbCrLf &
+            "Tahta kısa süreliğine kapanıp yeni sürümle yeniden açılacak.",
+            "Güncelleme Hazır", MessageBoxButtons.YesNo, MessageBoxIcon.Question)
+        If yanit = DialogResult.Yes Then
+            LblGuncellemeBanner.Visible = False
+            AgGuncelleme.HataKaydet("E424", "kullanici guncellemeyi onayladi v" & ver)
+            GithubGuncelleme.YukleneniUygula()
+        Else
+            _bannerReddedildi = True
+            LblGuncellemeBanner.Visible = False
+            AgGuncelleme.HataKaydet("E424", "kullanici guncellemeyi erteledi v" & ver)
+        End If
     End Sub
 
     Private Function SanalMakineMi() As Boolean
