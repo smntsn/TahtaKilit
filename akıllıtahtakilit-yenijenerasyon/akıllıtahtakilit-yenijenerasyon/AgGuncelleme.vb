@@ -156,6 +156,99 @@ Module AgGuncelleme
         Return JsonSerializer.Serialize(New Dictionary(Of String, Object) From {{"ok", ok}, {"msg", msg}, {"data", satirlar}})
     End Function
 
+    ' Cihaz tespiti (controller listesi + ileride model-ozel fix'ler icin):
+    ' model = BIOS ureticisi/urun adi; panel = monitor EDID (uretici kodu + urun).
+    Private _cihazModel As String = Nothing
+    Private _panelBilgi As String = Nothing
+
+    Private Function GenelDegerMi(v As String) As Boolean
+        If v Is Nothing Then Return True
+        Dim s As String = v.Trim().ToLowerInvariant()
+        If s = "" Then Return True
+        For Each g As String In {"to be filled", "default string", "system product name", "not applicable", "unknown", "none", "n/a", "tbd", "referans", "o.e.m."}
+            If s.Contains(g) Then Return True
+        Next
+        Return False
+    End Function
+
+    Private Function BiosDeger(ad As String) As String
+        Try
+            Using k As RegistryKey = Registry.LocalMachine.OpenSubKey("HARDWARE\DESCRIPTION\System\BIOS")
+                If k IsNot Nothing Then
+                    Dim v As Object = k.GetValue(ad)
+                    If v IsNot Nothing Then Return Convert.ToString(v).Trim()
+                End If
+            End Using
+        Catch
+        End Try
+        Return ""
+    End Function
+
+    Friend Function CihazModel() As String
+        If _cihazModel IsNot Nothing Then Return _cihazModel
+        Dim uretici As String = BiosDeger("SystemManufacturer")
+        Dim urun As String = BiosDeger("SystemProductName")
+        If GenelDegerMi(urun) Then urun = BiosDeger("BaseBoardProduct")
+        If GenelDegerMi(urun) Then urun = BiosDeger("SystemVersion")
+        If GenelDegerMi(uretici) Then uretici = ""
+        If GenelDegerMi(urun) Then urun = ""
+        If uretici <> "" AndAlso urun <> "" AndAlso Not urun.ToLowerInvariant().Contains(uretici.ToLowerInvariant()) Then
+            _cihazModel = uretici & " " & urun
+        Else
+            _cihazModel = If(urun <> "", urun, uretici)
+        End If
+        Return _cihazModel
+    End Function
+
+    Friend Function PanelBilgi() As String
+        If _panelBilgi IsNot Nothing Then Return _panelBilgi
+        _panelBilgi = ""
+        Try
+            Using kok As RegistryKey = Registry.LocalMachine.OpenSubKey("SYSTEM\CurrentControlSet\Enum\DISPLAY")
+                If kok Is Nothing Then Return ""
+                For Each alt As String In kok.GetSubKeyNames()
+                    Using k1 As RegistryKey = kok.OpenSubKey(alt)
+                        If k1 Is Nothing Then Continue For
+                        For Each alt2 As String In k1.GetSubKeyNames()
+                            Using k2 As RegistryKey = k1.OpenSubKey(alt2 & "\Device Parameters")
+                                If k2 Is Nothing Then Continue For
+                                Dim edid As Byte() = TryCast(k2.GetValue("EDID"), Byte())
+                                If edid Is Nothing OrElse edid.Length < 128 Then Continue For
+                                If Not (edid(0) = 0 AndAlso edid(1) = &HFF AndAlso edid(2) = &HFF AndAlso edid(3) = &HFF) Then Continue For
+                                Dim b1 As Integer = edid(8), b2 As Integer = edid(9)
+                                Dim kod As String = ChrW(64 + ((b1 >> 2) And 31)) & ChrW(64 + (((b1 And 3) << 3) Or (b2 >> 5))) & ChrW(64 + (b2 And 31))
+                                Dim urunKod As Integer = edid(10) Or (edid(11) << 8)
+                                Dim ad As String = ""
+                                For Each off As Integer In {54, 72, 90, 108}
+                                    If edid(off) = 0 AndAlso edid(off + 1) = 0 AndAlso edid(off + 2) = 0 AndAlso edid(off + 3) = &HFC Then
+                                        Dim sb As New System.Text.StringBuilder()
+                                        For j As Integer = off + 5 To off + 17
+                                            Dim c As Byte = edid(j)
+                                            If c = 0 OrElse c = &HA Then Exit For
+                                            sb.Append(ChrW(c))
+                                        Next
+                                        ad = sb.ToString().Trim()
+                                        Exit For
+                                    End If
+                                Next
+                                _panelBilgi = kod & "-" & urunKod.ToString("X4") & If(ad <> "", " " & ad, "")
+                                Return _panelBilgi
+                            End Using
+                        Next
+                    End Using
+                Next
+            End Using
+        Catch
+        End Try
+        Return _panelBilgi
+    End Function
+
+    Private Function PingYaniti() As String
+        Return JsonSerializer.Serialize(New Dictionary(Of String, Object) From {
+            {"ok", True}, {"msg", "v" & MevcutSurum()},
+            {"model", CihazModel()}, {"panel", PanelBilgi()}})
+    End Function
+
     ' Hata kodlari (controller teshisi icin, kilit.log'a "zaman|kod|detay" yazar):
     ' E100 hatali kod denemesi | E101 blokaj | E200 kapatma hatasi |
     ' E300 beklenmeyen hata | E310 rozet/kilit-soru hatasi |
@@ -278,7 +371,7 @@ Module AgGuncelleme
             End Try
             Select Case cmd.ToLowerInvariant()
                 Case "ping"
-                    Return Yanit(True, "v" & MevcutSurum())
+                    Return PingYaniti()
                 Case "status"
                     Return Yanit(True, If(Form1.SonKilitDurumuAcik, "acik", "kilitli"))
                 Case "logs"

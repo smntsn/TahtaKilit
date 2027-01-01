@@ -230,6 +230,12 @@ Hava durumu (2027.01.01): OpenWeatherMAP KALDIRILDI -> Open-Meteo
 Gunluk weather_code (WMO) -> mevcut emoji kartlari; sicaklik max/min.
 CC BY 4.0 atfi: "Veri: Open-Meteo" etiketi hava kartlarinin altinda.
 API_KEY / WeatherApiKey / AnahtarKorumasi weather kurtarmasi silindi.
+Cihaz tespiti (2027.01.01): client ping yanitina model+panel eklendi
+(AgGuncelleme.CihazModel BIOS registry, PanelBilgi monitor EDID; sonuc
+cache'lenir, eski client bos doner). Controller listesinde "Marka / Model"
+sutunu: "<uretici urun> • <panel kodu ad>" (yoksa "?"). Model-ozel fix/
+ozelliklerde bu bilgi kullanilacak. USB\TahtaController.exe yenilendi;
+client tarafi bir sonraki release/USB kurulumuyla tahtalara gider.
 
 - Not: eski "karar penceresi (Kilit Ekranda Goster / Belgelere Kaydet / ...)"
   maddesi gecersiz; dosyalar OTOMATIK oturum kullanicisinin Belgeler'ine kaydedilir,

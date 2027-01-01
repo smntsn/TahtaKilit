@@ -192,14 +192,15 @@ Public Class MainForm
         Liste.OwnerDraw = True
         Liste.Location = New Point(30, 486)
         Liste.Size = New Size(1180, 236)
-        Liste.Columns.Add("Tahta", 150)
-        Liste.Columns.Add("Özel Ad", 190)
-        Liste.Columns.Add("IP", 120)
-        Liste.Columns.Add("Sürüm", 96)
-        Liste.Columns.Add("Kilit", 96)
-        Liste.Columns.Add("Son Hata", 110)
-        Liste.Columns.Add("Ajan", 80)
-        Liste.Columns.Add("Durum", 290)
+        Liste.Columns.Add("Tahta", 130)
+        Liste.Columns.Add("Özel Ad", 150)
+        Liste.Columns.Add("IP", 110)
+        Liste.Columns.Add("Marka / Model", 230)
+        Liste.Columns.Add("Sürüm", 90)
+        Liste.Columns.Add("Kilit", 90)
+        Liste.Columns.Add("Son Hata", 100)
+        Liste.Columns.Add("Ajan", 70)
+        Liste.Columns.Add("Durum", 170)
 
         ' Ilerleme + durum
         Bar.Location = New Point(30, 748)
@@ -407,7 +408,9 @@ Public Class MainForm
             Liste.Items.Clear()
             For Each t As AgIstemci.TahtaBilgi In Panodakiler
                 Dim ozel As String = If(String.IsNullOrWhiteSpace(t.OzelAd), "Özel ad girmek için çift tıklayın", t.OzelAd)
-                Dim it As New ListViewItem(New String() {t.Ad, ozel, t.Ip, t.Surum, t.Kilit, t.SonHata, t.Ajan, t.Durum}) With {.UseItemStyleForSubItems = False}
+                Dim cihaz As String = If(String.IsNullOrWhiteSpace(t.Model), "?", t.Model)
+                If Not String.IsNullOrWhiteSpace(t.Panel) Then cihaz &= " • " & t.Panel
+                Dim it As New ListViewItem(New String() {t.Ad, ozel, t.Ip, cihaz, t.Surum, t.Kilit, t.SonHata, t.Ajan, t.Durum}) With {.UseItemStyleForSubItems = False}
                 it.Checked = (t.Durum = "ESKİ")
                 it.Tag = t
                 Dim eskiMi As Boolean = (t.Durum = "ESKİ")
@@ -420,11 +423,12 @@ Public Class MainForm
                     it.SubItems(i).ForeColor = C_TXT
                 Next
                 it.SubItems(1).ForeColor = If(String.IsNullOrWhiteSpace(t.OzelAd), Color.FromArgb(120, 135, 160), C_TXT)
-                it.SubItems(3).ForeColor = If(eskiMi, C_WARN, C_INFO)
-                it.SubItems(4).ForeColor = If(t.Kilit = "Kilitli", C_BAD, If(t.Kilit = "Açık", C_OK, C_MUTED))
-                it.SubItems(5).ForeColor = If(String.IsNullOrWhiteSpace(t.SonHata), C_MUTED, C_WARN)
-                it.SubItems(6).ForeColor = If(t.Ajan IsNot Nothing AndAlso t.Ajan.StartsWith("Var"), C_OK, C_MUTED)
-                it.SubItems(7).ForeColor = If(t.Durum IsNot Nothing AndAlso t.Durum.StartsWith("HATA"), C_BAD, C_MUTED)
+                it.SubItems(3).ForeColor = If(String.IsNullOrWhiteSpace(t.Model) AndAlso String.IsNullOrWhiteSpace(t.Panel), C_MUTED, C_TXT)
+                it.SubItems(4).ForeColor = If(eskiMi, C_WARN, C_INFO)
+                it.SubItems(5).ForeColor = If(t.Kilit = "Kilitli", C_BAD, If(t.Kilit = "Açık", C_OK, C_MUTED))
+                it.SubItems(6).ForeColor = If(String.IsNullOrWhiteSpace(t.SonHata), C_MUTED, C_WARN)
+                it.SubItems(7).ForeColor = If(t.Ajan IsNot Nothing AndAlso t.Ajan.StartsWith("Var"), C_OK, C_MUTED)
+                it.SubItems(8).ForeColor = If(t.Durum IsNot Nothing AndAlso t.Durum.StartsWith("HATA"), C_BAD, C_MUTED)
                 Liste.Items.Add(it)
             Next
             Liste.EndUpdate()
@@ -493,7 +497,7 @@ Public Class MainForm
                     TextFormatFlags.Left Or TextFormatFlags.VerticalCenter Or TextFormatFlags.EndEllipsis)
                 Return
             End If
-            If e.ColumnIndex = 3 OrElse e.ColumnIndex = 4 OrElse e.ColumnIndex = 6 Then
+            If e.ColumnIndex = 4 OrElse e.ColumnIndex = 5 OrElse e.ColumnIndex = 7 Then
                 Dim t As AgIstemci.TahtaBilgi = TryCast(e.Item.Tag, AgIstemci.TahtaBilgi)
                 PillCiz(e.Graphics, r, e.SubItem.Text, e.ColumnIndex, t)
                 Return
@@ -515,19 +519,19 @@ Public Class MainForm
         Dim dolgu As Color = Color.FromArgb(35, 45, 70)
         Dim yazi As Color = C_TXT
         Select Case kolon
-            Case 3 ' Surum
+            Case 4 ' Surum
                 If t IsNot Nothing AndAlso t.Durum = "ESKİ" Then
                     dolgu = Color.FromArgb(58, 42, 16) : yazi = Color.FromArgb(252, 211, 77)
                 Else
                     dolgu = Color.FromArgb(18, 45, 66) : yazi = Color.FromArgb(125, 211, 252)
                 End If
-            Case 4 ' Kilit
+            Case 5 ' Kilit
                 If metin = "Kilitli" Then
                     dolgu = Color.FromArgb(60, 24, 26) : yazi = Color.FromArgb(252, 165, 165)
                 Else
                     dolgu = Color.FromArgb(18, 45, 30) : yazi = Color.FromArgb(134, 239, 172)
                 End If
-            Case 6 ' Ajan
+            Case 7 ' Ajan
                 If metin.StartsWith("Var") Then
                     dolgu = Color.FromArgb(18, 45, 30) : yazi = Color.FromArgb(134, 239, 172)
                 Else
@@ -600,6 +604,8 @@ Public Class MainForm
                 Else
                     Dim m As AgIstemci.TahtaBilgi = Panodakiler.First(Function(x) x.Ip = b.Ip)
                     m.Surum = b.Surum
+                    If Not String.IsNullOrWhiteSpace(b.Model) Then m.Model = b.Model
+                    If Not String.IsNullOrWhiteSpace(b.Panel) Then m.Panel = b.Panel
                 End If
             Next
             PanoKaydet()
@@ -633,6 +639,8 @@ Public Class MainForm
                 Dim p = Await AgIstemci.PingAsync(t.Ip, AgIstemci.VARSAYILAN_PORT)
                 If p.ok Then
                     t.Surum = p.msg.TrimStart("v"c, "V"c)
+                    If Not String.IsNullOrWhiteSpace(p.model) Then t.Model = p.model
+                    If Not String.IsNullOrWhiteSpace(p.panel) Then t.Panel = p.panel
                     If paketVer <> "" AndAlso AgIstemci.SurumKarsilastir(paketVer, t.Surum) > 0 Then
                         t.Durum = "ESKİ"
                     ElseIf paketVer <> "" Then
@@ -724,6 +732,8 @@ Public Class MainForm
                     Continue For
                 End If
                 t.Surum = pv.msg.TrimStart("v"c, "V"c)
+                If Not String.IsNullOrWhiteSpace(pv.model) Then t.Model = pv.model
+                If Not String.IsNullOrWhiteSpace(pv.panel) Then t.Panel = pv.panel
                 If AgIstemci.SurumKarsilastir(Paket.Surum, t.Surum) <= 0 Then
                     t.Durum = "ATLANDI: zaten güncel (v" & t.Surum & ")"
                     Yaz(t.Ip & " (" & n & "/" & hedefler.Count & "): " & t.Durum)

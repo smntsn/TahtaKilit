@@ -27,6 +27,8 @@ Module AgIstemci
         Public Property Ip As String
         Public Property OzelAd As String = ""
         Public Property Surum As String = "?"
+        Public Property Model As String = ""
+        Public Property Panel As String = ""
         Public Property Kilit As String = "?"
         Public Property SonHata As String = ""
         Public Property Ajan As String = "?"
@@ -106,15 +108,23 @@ Module AgIstemci
         Return Await t
     End Function
 
-    Private Function YanitOku(json As String) As (ok As Boolean, msg As String)
+    Private Function YanitOkuEx(json As String) As (ok As Boolean, msg As String, model As String, panel As String)
         Try
             Using d As JsonDocument = JsonDocument.Parse(json)
                 Dim r As JsonElement = d.RootElement
-                Return (r.GetProperty("ok").GetBoolean(), r.GetProperty("msg").GetString())
+                Dim mdl As String = "", pnl As String = ""
+                Try : mdl = r.GetProperty("model").GetString() : Catch : End Try
+                Try : pnl = r.GetProperty("panel").GetString() : Catch : End Try
+                Return (r.GetProperty("ok").GetBoolean(), r.GetProperty("msg").GetString(), If(mdl, ""), If(pnl, ""))
             End Using
         Catch
-            Return (False, "Bozuk yanit")
+            Return (False, "Bozuk yanit", "", "")
         End Try
+    End Function
+
+    Private Function YanitOku(json As String) As (ok As Boolean, msg As String)
+        Dim r = YanitOkuEx(json)
+        Return (r.ok, r.msg)
     End Function
 
     Private Async Function KomutAsync(ip As String, port As Integer, json As String) As Task(Of (ok As Boolean, msg As String))
@@ -240,23 +250,23 @@ Module AgIstemci
         Return Await KomutAsync(ip, port, json)
     End Function
 
-    Public Async Function PingAsync(ip As String, port As Integer) As Task(Of (ok As Boolean, msg As String))
+    Public Async Function PingAsync(ip As String, port As Integer) As Task(Of (ok As Boolean, msg As String, model As String, panel As String))
         Dim c As New TcpClient()
         Try
             Dim baglan As Task = c.ConnectAsync(ip, port)
-            If Await Task.WhenAny(baglan, Task.Delay(4000)) IsNot baglan Then Return (False, "Baglanamadi")
+            If Await Task.WhenAny(baglan, Task.Delay(4000)) IsNot baglan Then Return (False, "Baglanamadi", "", "")
             Await baglan
             Using s As NetworkStream = c.GetStream()
                 Using wr As New StreamWriter(s, Encoding.UTF8) With {.AutoFlush = True},
                       rd As New StreamReader(s, Encoding.UTF8)
                     Await wr.WriteLineAsync("{""cmd"":""ping""}")
                     Dim ln As String = Await SatirOku(rd, Threading.CancellationToken.None)
-                    If ln Is Nothing Then Return (False, "Yanitsiz")
-                    Return YanitOku(ln)
+                    If ln Is Nothing Then Return (False, "Yanitsiz", "", "")
+                    Return YanitOkuEx(ln)
                 End Using
             End Using
         Catch ex As Exception
-            Return (False, ex.Message)
+            Return (False, ex.Message, "", "")
         Finally
             Try
                 c.Close()
@@ -353,7 +363,7 @@ Module AgIstemci
                                                    Dim p = Await PingAsync(ip, VARSAYILAN_PORT)
                                                    Dim surum As String = If(p.ok, p.msg.TrimStart("v"c, "V"c), "?")
                                                    SyncLock kilit
-                                                       bulunan.Add(New TahtaBilgi With {.Ad = "Tahta-" & ip, .Ip = ip, .Surum = surum})
+                                                       bulunan.Add(New TahtaBilgi With {.Ad = "Tahta-" & ip, .Ip = ip, .Surum = surum, .Model = If(p.model, ""), .Panel = If(p.panel, "")})
                                                    End SyncLock
                                                    ilerleme?.Report(ip)
                                                End If
