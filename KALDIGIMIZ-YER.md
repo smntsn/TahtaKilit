@@ -254,6 +254,12 @@ acilmadan servertool\Cal2.exe (yoksa Cal.exe) yukseltilmis baslatilir,
 kilit formu gecici gizlenir, bitince doner (E425 log). kur: HID touch
 USB aygitlarina SelectiveSuspendEnabled=0 yazar. VM'de dogrulandi:
 ping model="VMware, Inc. VMware20,1" panel="" touch="OK" (panel VM'de EDID yok).
+VM kalibrasyon siniri (2027.01.01, karar verildi): Cal.exe VM'de 3-4sn calisip
+kapaniyor; nokta ekrani yalnizca gercek STM32 IR kontrol kartiyla aciliyor
+(service VID/PID 1FF7:0013/285F/08D3 + "Infrared touchscreen made in PRC"
+uretici bekliyor). Dugmenin baslat/gizle/geri-getir akisi VM'de E425 log ile
+dogrulandi; nokta ekraninin uctan uca testi GERCEK HNC tahtada yapilacak.
+VM servertool'daki yamali multitouch_hw_service.dll (.bak yedekli) zararsiz.
 
 - Not: eski "karar penceresi (Kilit Ekranda Goster / Belgelere Kaydet / ...)"
   maddesi gecersiz; dosyalar OTOMATIK oturum kullanicisinin Belgeler'ine kaydedilir,
