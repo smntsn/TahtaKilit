@@ -54,6 +54,9 @@ Partial Public Class Form1
     Private _dxD2DContext As ID2D1DeviceContext = Nothing
     Private _dxSwap As IDXGISwapChain1 = Nothing
     Private _dxDcomp As IDCompositionDevice = Nothing
+    Private _dxFactory2 As IDXGIFactory2 = Nothing
+    Private _dxVisual As IDCompositionVisual = Nothing
+    Private _dxCompTarget As IDCompositionTarget = Nothing
     Private _dxBackIndex As Integer = 0
     Private _dxBeyazBrush As ID2D1SolidColorBrush = Nothing
     Private _dxKarBmp As ID2D1Bitmap1 = Nothing
@@ -77,6 +80,15 @@ Partial Public Class Form1
     Private Function DxHazirOlmayiDene() As Boolean
         If _dxDenendi Then Return _dxHazir
         _dxDenendi = True
+        Try
+            ' Guvenlik: DX yalnizca EfektDxAcik=1 ile acilir (VM'de reset/cokus riski gozlendi).
+            If Convert.ToInt32(GetRegistrySetting("EfektDxKapali", 0)) = 1 OrElse
+               Convert.ToInt32(GetRegistrySetting("EfektDxAcik", 0)) <> 1 Then
+                AgGuncelleme.HataKaydet("E425", "DX registry ile kapali (EfektDxAcik=1 gerekli), GDI yolu aktif")
+                Return False
+            End If
+        Catch
+        End Try
         DxBaslat()
         Return _dxHazir
     End Function
@@ -125,29 +137,25 @@ Partial Public Class Form1
                 Return
             End If
             Dim dxgiDevice As IDXGIDevice = _dxDevice.QueryInterface(Of IDXGIDevice)()
-            Using factory2 As IDXGIFactory2 = DXGI.CreateDXGIFactory1(Of IDXGIFactory2)()
-                Dim desc As New SwapChainDescription1 With {
-                    .Width = CUInt(bounds.Width),
-                    .Height = CUInt(bounds.Height),
-                    .Format = Format.B8G8R8A8_UNorm,
-                    .SampleDescription = SampleDescription.Default,
-                    .BufferUsage = Usage.RenderTargetOutput,
-                    .BufferCount = 2,
-                    .Scaling = Scaling.Stretch,
-                    .SwapEffect = SwapEffect.FlipSequential,
-                    .AlphaMode = Vortice.DXGI.AlphaMode.Premultiplied,
-                    .Flags = SwapChainFlags.None}
-                _dxSwap = factory2.CreateSwapChainForComposition(dxgiDevice, desc)
-            End Using
+            _dxFactory2 = DXGI.CreateDXGIFactory1(Of IDXGIFactory2)()
+            Dim desc As New SwapChainDescription1 With {
+                .Width = CUInt(bounds.Width),
+                .Height = CUInt(bounds.Height),
+                .Format = Format.B8G8R8A8_UNorm,
+                .SampleDescription = SampleDescription.Default,
+                .BufferUsage = Usage.RenderTargetOutput,
+                .BufferCount = 2,
+                .Scaling = Scaling.Stretch,
+                .SwapEffect = SwapEffect.FlipSequential,
+                .AlphaMode = Vortice.DXGI.AlphaMode.Premultiplied,
+                .Flags = SwapChainFlags.None}
+            _dxSwap = _dxFactory2.CreateSwapChainForComposition(dxgiDevice, desc)
             _dxDcomp = DComp.DCompositionCreateDevice(Of IDCompositionDevice)(dxgiDevice)
-            Dim target As IDCompositionTarget = Nothing
-            _dxDcomp.CreateTargetForHwnd(_dxHwnd, True, target)
-            Dim visual As IDCompositionVisual = _dxDcomp.CreateVisual()
-            visual.SetContent(_dxSwap)
-            target.SetRoot(visual)
+            _dxDcomp.CreateTargetForHwnd(_dxHwnd, True, _dxCompTarget)
+            _dxVisual = _dxDcomp.CreateVisual()
+            _dxVisual.SetContent(_dxSwap)
+            _dxCompTarget.SetRoot(_dxVisual)
             _dxDcomp.Commit()
-            visual.Dispose()
-            target.Dispose()
             _dxFactory = D2D1.D2D1CreateFactory(Of ID2D1Factory1)(FactoryType.SingleThreaded)
             Dim d2dBase As ID2D1Device = _dxFactory.CreateDevice(dxgiDevice)
             Dim d2dDevice As ID2D1Device1 = d2dBase.QueryInterface(Of ID2D1Device1)()
@@ -206,7 +214,19 @@ Partial Public Class Form1
         Catch
         End Try
         Try
+            If _dxVisual IsNot Nothing Then _dxVisual.Dispose()
+        Catch
+        End Try
+        Try
+            If _dxCompTarget IsNot Nothing Then _dxCompTarget.Dispose()
+        Catch
+        End Try
+        Try
             If _dxSwap IsNot Nothing Then _dxSwap.Dispose()
+        Catch
+        End Try
+        Try
+            If _dxFactory2 IsNot Nothing Then _dxFactory2.Dispose()
         Catch
         End Try
         Try
@@ -230,6 +250,9 @@ Partial Public Class Form1
         _dxFactory = Nothing
         _dxSwap = Nothing
         _dxDcomp = Nothing
+        _dxFactory2 = Nothing
+        _dxVisual = Nothing
+        _dxCompTarget = Nothing
         _dxContext11 = Nothing
         _dxDevice = Nothing
         Try
@@ -363,7 +386,7 @@ Partial Public Class Form1
                 End Using
             End Using
             _dxAsama = "Present"
-            _dxSwap.Present(1, PresentFlags.None)
+            _dxSwap.Present(0, PresentFlags.None)
             _dxBackIndex = 1 - _dxBackIndex
         Catch ex As Exception
             If Not _dxZorlaWarp AndAlso (_dxAsama = "CreateTargetBitmap" OrElse _dxAsama = "DxCiz" OrElse _dxAsama = "BeginDraw") Then
