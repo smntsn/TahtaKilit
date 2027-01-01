@@ -1,0 +1,224 @@
+' =========================================================================
+' GithubGuncelleme.vb - GitHub Releases uzerinden sessiz otomatik
+' guncelleme denetimi (repo PUBLIC olmalidir; kimlik/token gerekmez).
+'  - Acilistan ILK_GECIKME_SN saniye sonra bir kez, sonra 6 saatte bir
+'    reposunun "latest" release'ini sorgular.
+'  - Release etiketi (surum) mevcut AppVersion'dan buyukse zip asset'i
+'    indirir, SHA-256 dogrular (asset digest veya SHA256SUMS.txt),
+'    dogrulaninca controller push'undakiyle ayni hattan ajana devreder
+'    (AgGuncelleme.Uygula -> TahtaAgent applyupdate -> kendini yeniden
+'    baslatir). Arayuze dokunmaz; her sey kilit.log'a E424 ile duser.
+'  - Kapatma: registry GithubGuncellemeKapali=1 (controller yazabilir).
+'    DevMod=1 veya debugger bagliysa da atlanir.
+'  - Ajana devir icin TOTP/imza secret'i gerekir; EtkinBase32 bos ise
+'    indirme bile yapilmadan atlanir.
+' =========================================================================
+Imports System.IO
+Imports System.Net.Http
+Imports System.Security.Cryptography
+Imports System.Text.Json
+Imports Microsoft.Win32
+
+Friend Module GithubGuncelleme
+    Private Const REPO As String = "smntsn/TahtaKilit"
+    Private Const ILK_GECIKME_SN As Integer = 120        ' acilistan ~2 dk sonra ilk kontrol
+    Private Const TEKRAR_SAAT As Integer = 6              ' sonra 6 saatte bir
+    Private Const CONFIG_PATH As String = "Software\AkilliTahtaKilit"
+
+    Private _basladi As Boolean = False
+    Private _calisiyor As Boolean = False
+    Private ReadOnly _kapi As New Object()
+
+    Public Sub Baslat()
+        SyncLock _kapi
+            If _basladi Then Exit Sub
+            _basladi = True
+        End SyncLock
+        Dim t As New Threading.Thread(Sub()
+                                          Threading.Thread.Sleep(ILK_GECIKME_SN * 1000)
+                                          While True
+                                              Try
+                                                  KontrolEtAsync().GetAwaiter().GetResult()
+                                              Catch ex As Exception
+                                                  Try
+                                                      AgGuncelleme.HataKaydet("E424", "github kontrol hatasi: " & ex.GetType().Name & ": " & ex.Message)
+                                                  Catch
+                                                  End Try
+                                              End Try
+                                              Threading.Thread.Sleep(TEKRAR_SAAT * 3600 * 1000)
+                                          End While
+                                      End Sub)
+        t.IsBackground = True
+        t.Name = "GithubGuncelleme"
+        t.Start()
+    End Sub
+
+    Private Function ConfigDeger(ad As String) As String
+        Try
+            Using k As RegistryKey = Registry.LocalMachine.OpenSubKey(CONFIG_PATH, False)
+                If k IsNot Nothing Then
+                    Dim v As Object = k.GetValue(ad)
+                    If v IsNot Nothing Then Return Convert.ToString(v)
+                End If
+            End Using
+        Catch
+        End Try
+        Try
+            Using k As RegistryKey = Registry.CurrentUser.OpenSubKey(CONFIG_PATH, False)
+                If k IsNot Nothing Then
+                    Dim v As Object = k.GetValue(ad)
+                    If v IsNot Nothing Then Return Convert.ToString(v)
+                End If
+            End Using
+        Catch
+        End Try
+        Return ""
+    End Function
+
+    Private Async Function KontrolEtAsync() As Task
+        SyncLock _kapi
+            If _calisiyor Then Return
+            _calisiyor = True
+        End SyncLock
+        Dim client As HttpClient = Nothing
+        Try
+            If System.Diagnostics.Debugger.IsAttached Then Return
+            If ConfigDeger("GithubGuncellemeKapali") = "1" Then
+                AgGuncelleme.HataKaydet("E424", "github guncelleme atlandi (GithubGuncellemeKapali=1)")
+                Return
+            End If
+            If ConfigDeger("DevMod") = "1" Then Return
+            If String.IsNullOrWhiteSpace(GomuluSecret.EtkinBase32()) Then
+                AgGuncelleme.HataKaydet("E424", "github guncelleme atlandi (secret yok, ajana devredilemez)")
+                Return
+            End If
+
+            client = New HttpClient()
+            client.Timeout = TimeSpan.FromMinutes(30)
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "TahtaKilit-Updater")
+            client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json")
+            client.DefaultRequestHeaders.TryAddWithoutValidation("X-GitHub-Api-Version", "2022-11-28")
+
+            Dim apiUrl As String = "https://api.github.com/repos/" & REPO & "/releases/latest"
+            Using resp = Await client.GetAsync(apiUrl)
+                If resp.StatusCode = Net.HttpStatusCode.NotFound Then
+                    AgGuncelleme.HataKaydet("E424", "github: release yok (404)")
+                    Return
+                End If
+                If Not resp.IsSuccessStatusCode Then
+                    AgGuncelleme.HataKaydet("E424", "github: api yaniti " & CInt(resp.StatusCode) & " " & resp.StatusCode.ToString())
+                    Return
+                End If
+                Dim json As String = Await resp.Content.ReadAsStringAsync()
+                Dim tagVer As String = ""
+                Dim zipAd As String = "", zipUrl As String = "", zipDigest As String = ""
+                Dim sumsUrl As String = ""
+                Using doc As JsonDocument = JsonDocument.Parse(json)
+                    Dim root As JsonElement = doc.RootElement
+                    Try
+                        tagVer = root.GetProperty("tag_name").GetString()
+                    Catch
+                    End Try
+                    If String.IsNullOrWhiteSpace(tagVer) Then
+                        AgGuncelleme.HataKaydet("E424", "github: tag_name yok")
+                        Return
+                    End If
+                    tagVer = tagVer.Trim().TrimStart("v"c, "V"c)
+                    Try
+                        For Each a As JsonElement In root.GetProperty("assets").EnumerateArray()
+                            Dim ad As String = "", url As String = "", dg As String = ""
+                            Try : ad = a.GetProperty("name").GetString() : Catch : End Try
+                            Try : url = a.GetProperty("browser_download_url").GetString() : Catch : End Try
+                            Try : dg = a.GetProperty("digest").GetString() : Catch : End Try
+                            If ad = "" OrElse url = "" Then Continue For
+                            If ad.Equals("SHA256SUMS.txt", StringComparison.OrdinalIgnoreCase) Then
+                                sumsUrl = url
+                            ElseIf ad.ToLowerInvariant().EndsWith(".zip") AndAlso zipUrl = "" Then
+                                zipAd = ad : zipUrl = url : zipDigest = dg
+                            End If
+                        Next
+                    Catch
+                    End Try
+                End Using
+                If zipUrl = "" Then
+                    AgGuncelleme.HataKaydet("E424", "github: v" & tagVer & " zip asset'i bulunamadi")
+                    Return
+                End If
+                If Not AgGuncelleme.SurumYeniMi(tagVer) Then
+                    AgGuncelleme.HataKaydet("E424", "github: zaten guncel (v" & tagVer & ")")
+                    Return
+                End If
+
+                ' Beklenen SHA-256: once asset digest'i, yoksa SHA256SUMS.txt
+                Dim beklenenSha As String = ""
+                If Not String.IsNullOrWhiteSpace(zipDigest) AndAlso zipDigest.Contains(":") Then
+                    beklenenSha = zipDigest.Split(":"c)(1).Trim().ToLowerInvariant()
+                End If
+                If beklenenSha = "" AndAlso sumsUrl <> "" Then
+                    Try
+                        Dim sums As String = Await client.GetStringAsync(sumsUrl)
+                        For Each satir As String In sums.Split({vbCr, vbLf}, StringSplitOptions.RemoveEmptyEntries)
+                            Dim parca As String() = satir.Trim().Split({" ", vbTab}, StringSplitOptions.RemoveEmptyEntries)
+                            If parca.Length >= 2 AndAlso parca(1).TrimStart("*"c).Equals(zipAd, StringComparison.OrdinalIgnoreCase) Then
+                                beklenenSha = parca(0).Trim().ToLowerInvariant()
+                                Exit For
+                            End If
+                        Next
+                    Catch ex As Exception
+                        AgGuncelleme.HataKaydet("E424", "github: SHA256SUMS alinamadi: " & ex.Message)
+                    End Try
+                End If
+
+                AgGuncelleme.HataKaydet("E424", "github guncelleme bulundu v" & tagVer & ", indiriliyor: " & zipAd)
+                Dim stg As String = AgGuncelleme.StagingDir()
+                Directory.CreateDirectory(stg)
+                Dim zipYolu As String = Path.Combine(stg, "github-paket.zip")
+                Try
+                    If File.Exists(zipYolu) Then File.Delete(zipYolu)
+                Catch
+                End Try
+                Using r2 = Await client.GetAsync(zipUrl, HttpCompletionOption.ResponseHeadersRead)
+                    r2.EnsureSuccessStatusCode()
+                    Using fs As New FileStream(zipYolu, FileMode.Create, FileAccess.Write, FileShare.None, 65536, True)
+                        Await r2.Content.CopyToAsync(fs)
+                    End Using
+                End Using
+
+                Dim shaHex As String = ""
+                Using fs2 As New FileStream(zipYolu, FileMode.Open, FileAccess.Read, FileShare.Read)
+                    Using h As SHA256 = SHA256.Create()
+                        shaHex = BitConverter.ToString(h.ComputeHash(fs2)).Replace("-", "").ToLowerInvariant()
+                    End Using
+                End Using
+                Dim mb As Double = Math.Round(New FileInfo(zipYolu).Length / 1048576.0, 1)
+                If beklenenSha <> "" AndAlso Not beklenenSha.Equals(shaHex, StringComparison.OrdinalIgnoreCase) Then
+                    AgGuncelleme.HataKaydet("E424", "github: SHA uyumsuz! beklenen=" & beklenenSha & " bulunan=" & shaHex & " - guncelleme IPTAL")
+                    Try : File.Delete(zipYolu) : Catch : End Try
+                    Return
+                End If
+                If beklenenSha = "" Then
+                    AgGuncelleme.HataKaydet("E424", "github: uyari checksum asset'i yok, dogrulanmadan devam")
+                End If
+                AgGuncelleme.HataKaydet("E424", "github: v" & tagVer & " indirildi (" & mb.ToString(System.Globalization.CultureInfo.InvariantCulture) & " MB, sha ok), ajana devrediliyor")
+                Dim sonuc As String = AgGuncelleme.Uygula(tagVer, zipYolu, shaHex)
+                Dim ok As Boolean = False, msg As String = sonuc
+                Try
+                    Using d2 As JsonDocument = JsonDocument.Parse(sonuc)
+                        ok = d2.RootElement.GetProperty("ok").GetBoolean()
+                        msg = d2.RootElement.GetProperty("msg").GetString()
+                    End Using
+                Catch
+                End Try
+                AgGuncelleme.HataKaydet("E424", "github devir sonucu ok=" & ok.ToString() & ": " & msg)
+            End Using
+        Finally
+            Try
+                If client IsNot Nothing Then client.Dispose()
+            Catch
+            End Try
+            SyncLock _kapi
+                _calisiyor = False
+            End SyncLock
+        End Try
+    End Function
+End Module

@@ -190,6 +190,16 @@ Guncelleme (2026.10.23): surum 2026.10.23.1358
   ONEMLI: logon ZAMANLANMIS GOREVI denendi ve KALDIRILDI (masaustu hazir olmadan
   baslatinca siyah ekranda kilitlenme). kur var olan "AkilliTahtaKilitLogon"
   gorevini de siler. Otomatik baslatma: HKLM Run (app+watchdog) + HKCU gecikme=0.
+---
+Guncelleme (2027.01.01): GitHub otomatik guncelleme (GithubGuncelleme.vb, E424 log).
+Repo PUBLIC (smntsn/TahtaKilit). Acilistan 120sn sonra ilk, sonra 6 saatte bir
+api.github.com/repos/smntsn/TahtaKilit/releases/latest sorgulanir (token yok).
+Yeni surum -> zip asset indirilir -> SHA-256 (asset digest veya SHA256SUMS.txt)
+dogrulanir -> ayni ajana devir hatti (AgGuncelleme.Uygula). Kapatma: registry
+GithubGuncellemeKapali=1. Release zip'inde yedek.dat/totp-secret/log OLMAZ.
+NOT: updater'siz eski tahta surumleri bunu yapamaz; updater'li surum bir kez
+controller/USB ile yuklenmeli, sonrasi kendiliginden gelir.
+
 - Not: eski "karar penceresi (Kilit Ekranda Goster / Belgelere Kaydet / ...)"
   maddesi gecersiz; dosyalar OTOMATIK oturum kullanicisinin Belgeler'ine kaydedilir,
   alim sonrasi tek onay kutusu cikar ("Kilit ekranda gosterilsin mi?").

@@ -730,7 +730,7 @@ Module AgGuncelleme
         _stgIdx = 0
     End Sub
 
-    Private Function StagingDir() As String
+    Friend Function StagingDir() As String
         Return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "AkilliTahtaKilit", "update")
     End Function
 
@@ -747,7 +747,7 @@ Module AgGuncelleme
         Return "0.0.0.0"
     End Function
 
-    Private Function SurumYeniMi(gelen As String) As Boolean
+    Friend Function SurumYeniMi(gelen As String) As Boolean
         Try
             Dim a As New Version(gelen.Trim().TrimStart("v"c, "V"c))
             Dim b As New Version(MevcutSurum().Trim().TrimStart("v"c, "V"c))
@@ -805,7 +805,7 @@ Module AgGuncelleme
 
     ' Kurulumu ajana devreder (yonetimli kod; cmd/bat YOK). Ajan "devraldim"
     ' deyince TAMAM donulur ve app cekilir (dosyalari ajan degistirir).
-    Private Function Uygula(ver As String, zipYolu As String, sha As String) As String
+    Friend Function Uygula(ver As String, zipYolu As String, sha As String) As String
         Dim hedef As String = ""
         Try
             hedef = Path.GetDirectoryName(Process.GetCurrentProcess().MainModule.FileName)

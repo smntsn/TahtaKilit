@@ -405,6 +405,7 @@ Public Class Form1
         AnaOrnek = Me
         AgGuncelleme.Start()
         AgGuncelleme.HataKaydet("E423", "acilis: ag/ajan hazir (" & _acilisSw.ElapsedMilliseconds & "ms)")
+        GithubGuncelleme.Baslat()
         Try
             AddHandler Microsoft.Win32.SystemEvents.DisplaySettingsChanged, AddressOf EkranDegisti
         Catch
