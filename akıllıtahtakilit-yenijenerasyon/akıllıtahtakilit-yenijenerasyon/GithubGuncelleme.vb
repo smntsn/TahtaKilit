@@ -22,8 +22,9 @@ Imports Microsoft.Win32
 
 Friend Module GithubGuncelleme
     Private Const REPO As String = "smntsn/TahtaKilit"
-    Private Const ILK_GECIKME_SN As Integer = 120        ' acilistan ~2 dk sonra ilk kontrol
-    Private Const TEKRAR_SAAT As Integer = 6              ' sonra 6 saatte bir
+    Private Const ILK_GECIKME_SN As Integer = 45         ' acilistan ~45 sn sonra ilk kontrol
+    Private Const TEKRAR_SAAT As Integer = 6              ' basarili kontrolde 6 saatte bir
+    Private Const TEKRAR_HATA_SN As Integer = 300         ' basarisiz kontrolde 5 dk sonra tekrar
     Private Const CONFIG_PATH As String = "Software\AkilliTahtaKilit"
 
     Private _basladi As Boolean = False
@@ -77,15 +78,16 @@ Friend Module GithubGuncelleme
         Dim t As New Threading.Thread(Sub()
                                           Threading.Thread.Sleep(ILK_GECIKME_SN * 1000)
                                           While True
+                                              Dim basarili As Boolean = False
                                               Try
-                                                  KontrolEtAsync().GetAwaiter().GetResult()
+                                                  basarili = KontrolEtAsync().GetAwaiter().GetResult()
                                               Catch ex As Exception
                                                   Try
                                                       AgGuncelleme.HataKaydet("E424", "github kontrol hatasi: " & ex.GetType().Name & ": " & ex.Message)
                                                   Catch
                                                   End Try
                                               End Try
-                                              Threading.Thread.Sleep(TEKRAR_SAAT * 3600 * 1000)
+                                              Threading.Thread.Sleep(If(basarili, TEKRAR_SAAT * 3600 * 1000, TEKRAR_HATA_SN * 1000))
                                           End While
                                       End Sub)
         t.IsBackground = True
@@ -115,22 +117,22 @@ Friend Module GithubGuncelleme
         Return ""
     End Function
 
-    Private Async Function KontrolEtAsync() As Task
+    Private Async Function KontrolEtAsync() As Task(Of Boolean)
         SyncLock _kapi
-            If _calisiyor Then Return
+            If _calisiyor Then Return True
             _calisiyor = True
         End SyncLock
         Dim client As HttpClient = Nothing
         Try
-            If System.Diagnostics.Debugger.IsAttached Then Return
+            If System.Diagnostics.Debugger.IsAttached Then Return True
             If ConfigDeger("GithubGuncellemeKapali") = "1" Then
                 AgGuncelleme.HataKaydet("E424", "github guncelleme atlandi (GithubGuncellemeKapali=1)")
-                Return
+                Return True
             End If
-            If ConfigDeger("DevMod") = "1" Then Return
+            If ConfigDeger("DevMod") = "1" Then Return True
             If String.IsNullOrWhiteSpace(GomuluSecret.EtkinBase32()) Then
                 AgGuncelleme.HataKaydet("E424", "github guncelleme atlandi (secret yok, ajana devredilemez)")
-                Return
+                Return False
             End If
 
             client = New HttpClient()
@@ -143,11 +145,11 @@ Friend Module GithubGuncelleme
             Using resp = Await client.GetAsync(apiUrl)
                 If resp.StatusCode = Net.HttpStatusCode.NotFound Then
                     AgGuncelleme.HataKaydet("E424", "github: release yok (404)")
-                    Return
+                    Return False
                 End If
                 If Not resp.IsSuccessStatusCode Then
                     AgGuncelleme.HataKaydet("E424", "github: api yaniti " & CInt(resp.StatusCode) & " " & resp.StatusCode.ToString())
-                    Return
+                    Return False
                 End If
                 Dim json As String = Await resp.Content.ReadAsStringAsync()
                 Dim tagVer As String = ""
@@ -161,7 +163,7 @@ Friend Module GithubGuncelleme
                     End Try
                     If String.IsNullOrWhiteSpace(tagVer) Then
                         AgGuncelleme.HataKaydet("E424", "github: tag_name yok")
-                        Return
+                        Return False
                     End If
                     tagVer = tagVer.Trim().TrimStart("v"c, "V"c)
                     Try
@@ -182,11 +184,11 @@ Friend Module GithubGuncelleme
                 End Using
                 If zipUrl = "" Then
                     AgGuncelleme.HataKaydet("E424", "github: v" & tagVer & " zip asset'i bulunamadi")
-                    Return
+                    Return False
                 End If
                 If Not AgGuncelleme.SurumYeniMi(tagVer) Then
                     AgGuncelleme.HataKaydet("E424", "github: zaten guncel (v" & tagVer & ")")
-                    Return
+                    Return True
                 End If
 
                 ' Beklenen SHA-256: once asset digest'i, yoksa SHA256SUMS.txt
@@ -241,7 +243,7 @@ Friend Module GithubGuncelleme
                         File.Delete(zipYolu)
                     Catch
                     End Try
-                    Return
+                    Return False
                 End If
                 If beklenenSha = "" Then
                     AgGuncelleme.HataKaydet("E424", "github: uyari checksum asset'i yok, dogrulanmadan devam")
@@ -252,6 +254,7 @@ Friend Module GithubGuncelleme
                 BekleyenZip = zipYolu
                 BekleyenSha = shaHex
                 AgGuncelleme.HataKaydet("E424", "github: v" & tagVer & " indirildi (" & mb.ToString(System.Globalization.CultureInfo.InvariantCulture) & " MB, sha ok), kullanici onayi bekleniyor")
+                Return True
             End Using
         Finally
             Try
