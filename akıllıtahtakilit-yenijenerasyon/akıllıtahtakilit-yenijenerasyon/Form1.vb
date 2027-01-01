@@ -19,7 +19,7 @@ Imports System.Windows.Forms
 Imports System.Security.Cryptography
 Imports Microsoft.Web.WebView2.Core
 
-Public Class Form1
+Partial Public Class Form1
     ' =========================================================================
     ' 1. DEĞİŞKENLER VE SABİTLER
     ' =========================================================================
@@ -180,6 +180,7 @@ Public Class Form1
     Private _efFaz As Single()
     Private _karSprite As Bitmap = Nothing
     Private _yagmurSprite As Bitmap = Nothing
+    Private _yagmurSprites As Bitmap() = Nothing
     Private _gunesSprite As Bitmap = Nothing
     Private _simsekKalan As Integer = 0
     Private _simsekSayac As Integer = 0
@@ -5012,9 +5013,15 @@ Public Class Form1
                 If Not _efektIlklendi OrElse _efGenislik <> w OrElse _efYukseklik <> h Then
                     EfektParcacikIlklendir(w, h)
                 End If
-                TimerHavaEfekti.Interval = If(_efektTip = 1, 100, If(_efektTip = 4, 200, 50))
+                If DxHazirOlmayiDene() Then
+                    DxGoster(True)
+                    TimerHavaEfekti.Interval = If(_efektTip = 4, 50, 16)
+                Else
+                    TimerHavaEfekti.Interval = If(_efektTip = 4, 50, 33)
+                End If
                 If Not TimerHavaEfekti.Enabled Then TimerHavaEfekti.Start()
             Else
+                DxGoster(False)
                 TimerHavaEfekti.Stop()
             End If
         Catch
@@ -5029,11 +5036,11 @@ Public Class Form1
             _efX(i) = _efRandom.Next(0, Math.Max(1, w))
             _efY(i) = _efRandom.Next(0, Math.Max(1, h))
             If _efektTip = 1 Then
-                _efHiz(i) = CSng(1.2 + _efRandom.NextDouble() * 2.2)
+                _efHiz(i) = CSng(28 + _efRandom.NextDouble() * 42)
                 _efBoyut(i) = CSng(6 + _efRandom.Next(0, 12))
             Else
-                _efHiz(i) = CSng(16 + _efRandom.Next(0, 15))
-                _efBoyut(i) = 1.0F
+                _efHiz(i) = CSng(320 + _efRandom.Next(0, 300))
+                _efBoyut(i) = CSng(_efRandom.Next(0, 3))
             End If
             _efFaz(i) = CSng(_efRandom.NextDouble() * 6.283)
         Next
@@ -5063,20 +5070,34 @@ Public Class Form1
         Return _karSprite
     End Function
 
+    Private Function YagmurSpriteFor(v As Integer) As Bitmap
+        If _yagmurSprites Is Nothing Then
+            ReDim _yagmurSprites(2)
+            Dim boyutlar As Size() = {New Size(14, 18), New Size(20, 26), New Size(26, 34)}
+            Dim alfas As Integer() = {90, 150, 205}
+            Dim kalinliklar As Single() = {1.0F, 2.0F, 2.5F}
+            For k As Integer = 0 To 2
+                Dim bmp As New Bitmap(boyutlar(k).Width, boyutlar(k).Height)
+                Using g As Graphics = Graphics.FromImage(bmp)
+                    g.SmoothingMode = Drawing2D.SmoothingMode.AntiAlias
+                    g.Clear(Color.Transparent)
+                    Dim x1 As Single = CSng(boyutlar(k).Width - 3), y1 As Single = 2
+                    Dim x2 As Single = 4, y2 As Single = CSng(boyutlar(k).Height - 3)
+                    Using p1 As New Pen(Color.FromArgb(alfas(k), 170, 205, 240), kalinliklar(k)) With {.StartCap = Drawing2D.LineCap.Round, .EndCap = Drawing2D.LineCap.Round}
+                        g.DrawLine(p1, x1, y1, x2, y2)
+                    End Using
+                    Using p2 As New Pen(Color.FromArgb(Math.Min(255, alfas(k) + 60), 220, 240, 255), 1.0F) With {.StartCap = Drawing2D.LineCap.Round, .EndCap = Drawing2D.LineCap.Round}
+                        g.DrawLine(p2, x1 - 1, y1 + 2, x2 + 1, y2 - 2)
+                    End Using
+                End Using
+                _yagmurSprites(k) = bmp
+            Next
+        End If
+        Return _yagmurSprites(Math.Max(0, Math.Min(2, v)))
+    End Function
+
     Private Function YagmurSprite() As Bitmap
-        If _yagmurSprite IsNot Nothing Then Return _yagmurSprite
-        _yagmurSprite = New Bitmap(20, 26)
-        Using g As Graphics = Graphics.FromImage(_yagmurSprite)
-            g.SmoothingMode = Drawing2D.SmoothingMode.AntiAlias
-            g.Clear(Color.Transparent)
-            Using p1 As New Pen(Color.FromArgb(120, 170, 205, 240), 2.0F) With {.StartCap = Drawing2D.LineCap.Round, .EndCap = Drawing2D.LineCap.Round}
-                g.DrawLine(p1, 16, 2, 5, 24)
-            End Using
-            Using p2 As New Pen(Color.FromArgb(210, 220, 240, 255), 1.0F) With {.StartCap = Drawing2D.LineCap.Round, .EndCap = Drawing2D.LineCap.Round}
-                g.DrawLine(p2, 15, 4, 6, 22)
-            End Using
-        End Using
-        Return _yagmurSprite
+        Return YagmurSpriteFor(1)
     End Function
 
     Private Function GunesSprite() As Bitmap
@@ -5109,9 +5130,11 @@ Public Class Form1
                     g.DrawImage(spr, CInt(_efX(i) - b / 2), CInt(_efY(i) - b / 2), b, b)
                 Next
             Case 2, 3
-                Dim spr As Bitmap = YagmurSprite()
                 For i As Integer = 0 To _efX.Length - 1
-                    g.DrawImage(spr, CInt(_efX(i)), CInt(_efY(i)), 20, 26)
+                    Dim v As Integer = CInt(_efBoyut(i))
+                    Dim spr As Bitmap = YagmurSpriteFor(v)
+                    Dim sz As Size = If(v <= 0, New Size(14, 18), If(v = 1, New Size(20, 26), New Size(26, 34)))
+                    g.DrawImage(spr, CInt(_efX(i)), CInt(_efY(i)), sz.Width, sz.Height)
                 Next
                 If _efektTip = 3 AndAlso _simsekKalan > 0 Then
                     Using br As New SolidBrush(Color.FromArgb(65, 195, 210, 255))
@@ -5119,12 +5142,15 @@ Public Class Form1
                     End Using
                 End If
             Case 4
-                Dim olcek As Single = CSng(1.0 + 0.05 * Math.Sin(_efTick * 0.22))
+                Dim olcek As Single = CSng(1.0 + 0.05 * Math.Sin(_efTick * 0.06))
                 Dim boyut As Integer = CInt(430 * olcek)
                 g.DrawImage(GunesSprite(), New Rectangle(-110, -120, boyut, boyut))
         End Select
     End Sub
 
+    ' Akiskanlik: hizlar px/sn; timer 33ms (30fps). Tam ekran yerine yalnizca
+    ' parcaciklarin eski+yeni konumlarindaki kucuk dikdortgenler tazelenir
+    ' (cocuklar yalnizca bu alanlarla kesisirse yeniden cizilir).
     Private Sub TimerHavaEfekti_Tick(sender As Object, e As EventArgs) Handles TimerHavaEfekti.Tick
         Try
             If Not EfektSartlariUygun() Then
@@ -5133,39 +5159,68 @@ Public Class Form1
             End If
             _efTick += 1
             Dim w As Integer = Me.ClientSize.Width, h As Integer = Me.ClientSize.Height
+            Dim dt As Single = CSng(TimerHavaEfekti.Interval) / 1000.0F
+            Dim tam As Boolean = False
             If _efektTip = 1 AndAlso _efX IsNot Nothing Then
                 For i As Integer = 0 To _efX.Length - 1
-                    _efY(i) += _efHiz(i)
-                    _efX(i) += CSng(Math.Sin(_efTick * 0.08 + _efFaz(i)) * 0.7)
+                    Dim b As Integer = CInt(_efBoyut(i))
+                    Dim eski As New Rectangle(CInt(_efX(i) - b - 2), CInt(_efY(i) - b - 2), b * 2 + 4, b * 2 + 4)
+                    _efY(i) += _efHiz(i) * dt
+                    _efX(i) += CSng(Math.Sin(_efTick * 0.045 + _efFaz(i)) * dt * 26)
                     If _efY(i) > h + 16 Then
                         _efY(i) = -16
                         _efX(i) = _efRandom.Next(0, Math.Max(1, w))
                     End If
                     If _efX(i) < -16 Then _efX(i) = w + 16
                     If _efX(i) > w + 16 Then _efX(i) = -16
+                    Dim yeni As New Rectangle(CInt(_efX(i) - b - 2), CInt(_efY(i) - b - 2), b * 2 + 4, b * 2 + 4)
+                    If Not _dxHazir Then
+                        Me.Invalidate(eski, False)
+                        Me.Invalidate(yeni, False)
+                    End If
                 Next
             ElseIf (_efektTip = 2 OrElse _efektTip = 3) AndAlso _efX IsNot Nothing Then
                 For i As Integer = 0 To _efX.Length - 1
-                    _efY(i) += _efHiz(i)
-                    _efX(i) -= _efHiz(i) * 0.22F
+                    Dim eski As New Rectangle(CInt(_efX(i) - 2), CInt(_efY(i) - 2), 30, 38)
+                    _efY(i) += _efHiz(i) * dt
+                    _efX(i) -= _efHiz(i) * dt * 0.22F
                     If _efY(i) > h + 30 OrElse _efX(i) < -30 Then
                         _efY(i) = -30 - _efRandom.Next(0, 60)
                         _efX(i) = _efRandom.Next(0, Math.Max(1, w + 120))
+                    End If
+                    Dim yeni As New Rectangle(CInt(_efX(i) - 2), CInt(_efY(i) - 2), 30, 38)
+                    If Not _dxHazir Then
+                        Me.Invalidate(eski, False)
+                        Me.Invalidate(yeni, False)
                     End If
                 Next
                 If _efektTip = 3 Then
                     If _simsekKalan > 0 Then
                         _simsekKalan -= 1
+                        tam = True
                     Else
                         _simsekSayac -= 1
                         If _simsekSayac <= 0 Then
                             _simsekKalan = 2
-                            _simsekSayac = 140 + _efRandom.Next(0, 220)
+                            _simsekSayac = 180 + _efRandom.Next(0, 280)
+                            tam = True
                         End If
                     End If
                 End If
+            ElseIf _efektTip = 4 AndAlso Not _dxHazir Then
+                Dim r As New Rectangle(-110, -120, 480, 480)
+                Dim kesisim As Rectangle = Rectangle.Intersect(r, Me.ClientRectangle)
+                If Not kesisim.IsEmpty Then Me.Invalidate(kesisim, False)
             End If
-            Me.Invalidate()
+            If _dxHazir Then
+                _bulutX1 -= dt * 14.0F
+                _bulutX2 -= dt * 8.0F
+                If _bulutX1 < -820 Then _bulutX1 += 820
+                If _bulutX2 < -1052 Then _bulutX2 += 1052
+                DxRender()
+            ElseIf tam Then
+                Me.Invalidate()
+            End If
         Catch
         End Try
     End Sub

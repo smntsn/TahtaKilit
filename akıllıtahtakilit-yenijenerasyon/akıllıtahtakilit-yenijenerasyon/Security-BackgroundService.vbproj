@@ -38,6 +38,10 @@
     <PackageReference Include="QRCoder" Version="1.8.1" />
     <PackageReference Include="System.Management" Version="10.0.0" />
     <PackageReference Include="VideoLAN.LibVLC.Windows" Version="3.0.24" />
+    <PackageReference Include="Vortice.Direct2D1" Version="3.9.0" />
+    <PackageReference Include="Vortice.Direct3D11" Version="3.9.0" />
+    <PackageReference Include="Vortice.DirectComposition" Version="3.9.0" />
+    <PackageReference Include="Vortice.DXGI" Version="3.9.0" />
   </ItemGroup>
 
   <!-- keepalive ciktisini ana exe yanina kopyala: StartWatchdog keepalive.exe'yi burada arar -->
