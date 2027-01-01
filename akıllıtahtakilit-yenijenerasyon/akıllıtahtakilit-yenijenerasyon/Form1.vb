@@ -246,6 +246,7 @@ Public Class Form1
     Private WithEvents BtnDosyaAlGoruntule As New Button()
     Private WithEvents BtnToggleWeather As New Button()
     Private WithEvents BtnKalibrasyon As New Button()
+    Private _kalibrasyonSuruyor As Boolean = False
     Private WithEvents BtnSaatKontrol As New Button()
     Private _saatKontrolSuruyor As Boolean = False
     Private _otomatikSaatKontrol As Boolean = False
@@ -1683,7 +1684,7 @@ Public Class Form1
         If _saatSayac = 60 OrElse (_saatSayac > 60 AndAlso _saatSayac Mod 300 = 0) Then OtomatikSaatKontrol()
         If Not _soruAcik Then AdjustControlPositions()
 
-        If IsScreenLocked Then
+        If IsScreenLocked AndAlso Not _kalibrasyonSuruyor Then
             ' Focus çalmayı azalt: TopMost/Maximize durumunu koru, öne getirme
             ' sadece başka pencere öne geçmişse yapılır. Activate +
             ' SetForegroundWindow her saniye çağrılmaz (dokunmatik klavye titremesi yapar).
@@ -4585,40 +4586,75 @@ Public Class Form1
     ' Kalibrasyon: kilit acilmadan vendor aracini calistirir (kilit formu
     ' gecici gizlenir, arac bitince geri doner). E425 log.
     Private Sub BtnKalibrasyon_Click(sender As Object, e As EventArgs) Handles BtnKalibrasyon.Click
-        If Not IsScreenLocked Then Exit Sub
+        If Not IsScreenLocked OrElse _kalibrasyonSuruyor Then Exit Sub
         Dim yol As String = Dokunmatik.KalibrasyonYolu()
         If yol = "" Then
             AgGuncelleme.HataKaydet("E425", "kalibrasyon araci bulunamadi")
             MessageBox.Show(Me, "Kalibrasyon programı bulunamadı.", "Tahta Kilit", MessageBoxButtons.OK, MessageBoxIcon.Warning)
             Exit Sub
         End If
-        Dim islem As Process = Nothing
-        Try
-            Dim psi As New ProcessStartInfo(yol) With {
-                .UseShellExecute = True,
-                .Verb = "runas",
-                .WorkingDirectory = Path.GetDirectoryName(yol)}
-            islem = Process.Start(psi)
-        Catch ex As Exception
-            AgGuncelleme.HataKaydet("E425", "kalibrasyon baslatilamadi: " & ex.Message)
-            MessageBox.Show(Me, "Kalibrasyon başlatılamadı: " & ex.Message, "Tahta Kilit", MessageBoxButtons.OK, MessageBoxIcon.Warning)
-            Exit Sub
-        End Try
-        If islem Is Nothing Then Exit Sub
-        AgGuncelleme.HataKaydet("E425", "kalibrasyon baslatildi: " & yol)
+        AgGuncelleme.HataKaydet("E425", "kalibrasyon baslatiliyor: " & yol)
         TimerHavaEfekti.Stop()
+        _kalibrasyonSuruyor = True
+        ' Once gizle: arac (ve varsa UAC) bos masaustune acilsin, perde arkaya gecmesin.
         Me.Visible = False
         Task.Run(Sub()
+                     Dim pid As Integer = -1
+                     Dim baslatmaHatasi As String = ""
                      Try
-                         islem.WaitForExit()
-                     Catch
+                         Dim psi As New ProcessStartInfo(yol) With {
+                             .UseShellExecute = True,
+                             .Verb = "runas",
+                             .WorkingDirectory = Path.GetDirectoryName(yol)}
+                         Using p0 As Process = Process.Start(psi)
+                             If p0 IsNot Nothing Then pid = p0.Id
+                         End Using
+                     Catch ex As Exception
+                         baslatmaHatasi = ex.Message
                      End Try
-                     Try
-                         islem.Dispose()
-                     Catch
-                     End Try
+                     If baslatmaHatasi <> "" Then
+                         AgGuncelleme.HataKaydet("E425", "kalibrasyon baslatilamadi: " & baslatmaHatasi)
+                     Else
+                         ' Yukseltilmis surecin WaitForExit'i guvenlik nedeniyle hata verebilir;
+                         ' bu yuzden surec ADIYLA (Cal2/Cal) yoklayarak bekle (en cok 15 dk).
+                         Dim gorulen As Boolean = False
+                         Dim bosSayac As Integer = 0
+                         Dim baslangic As DateTime = DateTime.Now
+                         While (DateTime.Now - baslangic).TotalMinutes < 15
+                             Threading.Thread.Sleep(500)
+                             Dim varMi As Boolean = False
+                             For Each ad As String In {"Cal2", "Cal"}
+                                 Dim ps As Process() = Nothing
+                                 Try
+                                     ps = Process.GetProcessesByName(ad)
+                                     If ps IsNot Nothing AndAlso ps.Length > 0 Then varMi = True
+                                 Catch
+                                 Finally
+                                     If ps IsNot Nothing Then
+                                         For Each px As Process In ps
+                                             Try : px.Dispose() : Catch : End Try
+                                         Next
+                                     End If
+                                 End Try
+                             Next
+                             If varMi Then
+                                 gorulen = True
+                                 bosSayac = 0
+                             Else
+                                 bosSayac += 1
+                             End If
+                             If gorulen AndAlso bosSayac >= 4 Then Exit While
+                             If Not gorulen AndAlso bosSayac >= 8 Then Exit While
+                         End While
+                         If gorulen Then
+                             AgGuncelleme.HataKaydet("E425", "kalibrasyon sureci calisti ve bitti (pid=" & pid & ")")
+                         Else
+                             AgGuncelleme.HataKaydet("E425", "kalibrasyon sureci hic gorulmedi (pid=" & pid & "), arac aninda kapanmis olabilir")
+                         End If
+                     End If
                      Try
                          Me.BeginInvoke(Sub()
+                                            _kalibrasyonSuruyor = False
                                             Me.Visible = True
                                             Me.TopMost = True
                                             Me.BringToFront()
@@ -4631,6 +4667,7 @@ Public Class Form1
                                             AgGuncelleme.HataKaydet("E425", "kalibrasyon bitti, kilit ekrani dondu")
                                         End Sub)
                      Catch
+                         _kalibrasyonSuruyor = False
                      End Try
                  End Sub)
     End Sub
@@ -5239,6 +5276,7 @@ Public Class Form1
     End Sub
 
     Private Sub BekciSweep()
+        If _kalibrasyonSuruyor Then Return
         If Not IsScreenLocked Then Return
         ' Önce masa kontrolü: kullanıcı başka masadaysa geri yürüt, perdeyi takip ettir
         If BekciMasaFarkliysaGeriYurut() Then Return
