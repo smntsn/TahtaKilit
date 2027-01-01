@@ -251,6 +251,8 @@ Public Class Form1
     Private WithEvents BtnDosyaAlGoruntule As New Button()
     Private WithEvents BtnToggleWeather As New Button()
     Private WithEvents BtnKalibrasyon As New Button()
+    Private _efektTestModu As Boolean = False
+    Private _efektTestBtns As New List(Of Button)()
     Private _kalibrasyonSuruyor As Boolean = False
     Private WithEvents BtnSaatKontrol As New Button()
     Private _saatKontrolSuruyor As Boolean = False
@@ -1502,6 +1504,28 @@ Public Class Form1
             .Visible = False
         End With
 
+        ' Efekt test dugmeleri: yalnizca exe yaninda efekt-test.txt varsa gorunur (test kurulumu).
+        _efektTestModu = File.Exists(Path.Combine(Application.StartupPath, "efekt-test.txt"))
+        Dim efektTestleri As New List(Of Tuple(Of String, Integer)) From {
+            Tuple.Create("❄ Kar", 1), Tuple.Create("🌧 Yağmur", 2),
+            Tuple.Create("⛈ Fırtına", 3), Tuple.Create("☀ Güneş", 4), Tuple.Create("✖ Efekt Yok", 0)}
+        For Each ft As Tuple(Of String, Integer) In efektTestleri
+            Dim b As New Button() With {
+                .Text = ft.Item1,
+                .Tag = ft.Item2,
+                .BackColor = Color.FromArgb(26, 36, 58),
+                .ForeColor = Color.FromArgb(222, 231, 246),
+                .FlatStyle = FlatStyle.Flat,
+                .Size = New Size(S(150), S(34)),
+                .Cursor = Cursors.Hand,
+                .Visible = False}
+            b.FlatAppearance.BorderColor = Color.FromArgb(60, 76, 108)
+            b.FlatAppearance.BorderSize = 1
+            AddHandler b.Click, AddressOf EfektTest_Click
+            _efektTestBtns.Add(b)
+            Me.Controls.Add(b)
+        Next
+
         With BtnSaatKontrol
             .Text = "🕐 Saat Kontrol"
             .BackColor = Color.FromArgb(26, 36, 58)
@@ -2183,6 +2207,13 @@ Public Class Form1
         BtnKalibrasyon.Height = BtnDosyaAlGoruntule.Height
         BtnKalibrasyon.Location = New Point(Me.ClientSize.Width - BtnKalibrasyon.Width - S(10), BtnDosyaAlGoruntule.Top - BtnKalibrasyon.Height - S(6))
         BtnKalibrasyon.Visible = IsScreenLocked AndAlso Dokunmatik.HancerKurulu()
+
+        Dim efektY As Integer = S(64)
+        For Each b As Button In _efektTestBtns
+            b.Location = New Point(S(10), efektY)
+            b.Visible = _efektTestModu AndAlso IsScreenLocked
+            efektY += b.Height + S(6)
+        Next
 
         Dim devButtonStartY As Integer = BtnSaatKontrol.Bottom + S(20)
         BtnKapat.Location = New Point(Me.ClientSize.Width - BtnKapat.Width - S(10), devButtonStartY)
@@ -4646,6 +4677,23 @@ Public Class Form1
         PnlPassword.Visible = False
         HavaEfektiGuncelle()
         AdjustControlPositions()
+    End Sub
+
+    ' Efekt test dugmeleri (yalnizca efekt-test.txt'li test kurulumunda gorunur).
+    Private Sub EfektTest_Click(sender As Object, e As EventArgs)
+        Try
+            Dim tip As Integer = CInt(DirectCast(sender, Button).Tag)
+            _efektTip = tip
+            _efektIlklendi = False
+            If tip > 0 Then
+                FlowForecast.Visible = True
+                LblWeatherCredit.Visible = True
+            End If
+            HavaEfektiGuncelle()
+            AdjustControlPositions()
+            AgGuncelleme.HataKaydet("E425", "efekt test dugmesi: tip=" & tip)
+        Catch
+        End Try
     End Sub
 
     ' Sifre paneli: cam gorunumlu kenarlik + acilista 10 karelik kayma animasyonu.
