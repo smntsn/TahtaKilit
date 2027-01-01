@@ -4599,29 +4599,39 @@ Public Class Form1
         ' Once gizle: arac (ve varsa UAC) bos masaustune acilsin, perde arkaya gecmesin.
         Me.Visible = False
         Task.Run(Sub()
-                     Dim pid As Integer = -1
-                     Dim baslatmaHatasi As String = ""
-                     Try
-                         Dim psi As New ProcessStartInfo(yol) With {
-                             .UseShellExecute = True,
-                             .Verb = "runas",
-                             .WorkingDirectory = Path.GetDirectoryName(yol)}
-                         Using p0 As Process = Process.Start(psi)
-                             If p0 IsNot Nothing Then pid = p0.Id
-                         End Using
-                     Catch ex As Exception
-                         baslatmaHatasi = ex.Message
-                     End Try
-                     If baslatmaHatasi <> "" Then
-                         AgGuncelleme.HataKaydet("E425", "kalibrasyon baslatilamadi: " & baslatmaHatasi)
-                     Else
-                         ' Yukseltilmis surecin WaitForExit'i guvenlik nedeniyle hata verebilir;
-                         ' bu yuzden surec ADIYLA (Cal2/Cal) yoklayarak bekle (en cok 15 dk).
+                     ' Adaylari sirayla dene: Cal2 aninda kapaniyorsa Cal.exe'ye gec.
+                     ' Yukseltilmis surecin WaitForExit'i guvenlik nedeniyle hata verebilir;
+                     ' bu yuzden surec ADIYLA (Cal2/Cal) yoklayarak bekle.
+                     Dim adaylar As List(Of String) = Dokunmatik.KalibrasyonAdaylari()
+                     Dim basari As Boolean = False
+                     Dim genelBaslangic As DateTime = DateTime.Now
+                     For Each adayYol As String In adaylar
+                         If basari Then Exit For
+                         Dim pid As Integer = -1
+                         Dim cikisKodu As String = "?"
+                         Dim baslatmaHatasi As String = ""
+                         Try
+                             Dim psi As New ProcessStartInfo(adayYol) With {
+                                 .UseShellExecute = True,
+                                 .Verb = "runas",
+                                 .WorkingDirectory = Path.GetDirectoryName(adayYol)}
+                             Dim p0 As Process = Process.Start(psi)
+                             If p0 IsNot Nothing Then
+                                 pid = p0.Id
+                                 Try : p0.Dispose() : Catch : End Try
+                             End If
+                         Catch ex As Exception
+                             baslatmaHatasi = ex.Message
+                         End Try
+                         If baslatmaHatasi <> "" Then
+                             AgGuncelleme.HataKaydet("E425", "kalibrasyon baslatilamadi (" & Path.GetFileName(adayYol) & "): " & baslatmaHatasi)
+                             Continue For
+                         End If
+                         AgGuncelleme.HataKaydet("E425", "kalibrasyon baslatildi: " & adayYol & " (pid=" & pid & ")")
                          Dim gorulen As Boolean = False
                          Dim bosSayac As Integer = 0
-                         Dim baslangic As DateTime = DateTime.Now
-                         While (DateTime.Now - baslangic).TotalMinutes < 15
-                             Threading.Thread.Sleep(500)
+                         While (DateTime.Now - genelBaslangic).TotalMinutes < 15
+                             Threading.Thread.Sleep(250)
                              Dim varMi As Boolean = False
                              For Each ad As String In {"Cal2", "Cal"}
                                  Dim ps As Process() = Nothing
@@ -4643,14 +4653,24 @@ Public Class Form1
                              Else
                                  bosSayac += 1
                              End If
-                             If gorulen AndAlso bosSayac >= 4 Then Exit While
-                             If Not gorulen AndAlso bosSayac >= 8 Then Exit While
+                             If gorulen AndAlso bosSayac >= 8 Then Exit While
+                             If Not gorulen AndAlso bosSayac >= 12 Then Exit While
                          End While
                          If gorulen Then
-                             AgGuncelleme.HataKaydet("E425", "kalibrasyon sureci calisti ve bitti (pid=" & pid & ")")
+                             AgGuncelleme.HataKaydet("E425", "kalibrasyon sureci calisti ve bitti: " & adayYol)
+                             basari = True
                          Else
-                             AgGuncelleme.HataKaydet("E425", "kalibrasyon sureci hic gorulmedi (pid=" & pid & "), arac aninda kapanmis olabilir")
+                             Try
+                                 Dim px2 As Process = Process.GetProcessById(pid)
+                                 cikisKodu = px2.ExitCode.ToString()
+                                 px2.Dispose()
+                             Catch
+                             End Try
+                             AgGuncelleme.HataKaydet("E425", "kalibrasyon sureci hic gorulmedi (" & Path.GetFileName(adayYol) & " pid=" & pid & " cikis=" & cikisKodu & "), sonraki aday deneniyor")
                          End If
+                     Next
+                     If Not basari Then
+                         AgGuncelleme.HataKaydet("E425", "kalibrasyon araci hicbiri calismadi (adaylar tukendi)")
                      End If
                      Try
                          Me.BeginInvoke(Sub()

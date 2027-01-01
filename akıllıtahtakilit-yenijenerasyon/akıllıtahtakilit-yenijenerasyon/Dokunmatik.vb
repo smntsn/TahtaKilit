@@ -45,6 +45,17 @@ Friend Module Dokunmatik
         Return If(File.Exists(p), p, "")
     End Function
 
+    Public Function KalibrasyonAdaylari() As List(Of String)
+        Dim liste As New List(Of String)()
+        Dim d As String = HancerDir()
+        If d = "" Then Return liste
+        For Each ad As String In {"servertool\Cal2.exe", "servertool\Cal.exe"}
+            Dim p As String = Path.Combine(d, ad)
+            If File.Exists(p) Then liste.Add(p)
+        Next
+        Return liste
+    End Function
+
     Public Function KalibrasyonYolu() As String
         Dim d As String = HancerDir()
         If d = "" Then Return ""
