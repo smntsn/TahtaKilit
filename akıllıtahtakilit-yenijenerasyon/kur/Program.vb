@@ -261,6 +261,28 @@ Module Program
         Return (clean.Length * 5 \ 8) >= 10
     End Function
 
+    Friend Function RegistryTotpOku() As String
+        Try
+            Using k As RegistryKey = Registry.LocalMachine.OpenSubKey(CONFIG_PATH, False)
+                If k IsNot Nothing Then
+                    Dim v As Object = k.GetValue("TotpSecret")
+                    If v IsNot Nothing AndAlso Convert.ToString(v).Trim() <> "" Then Return Convert.ToString(v).Trim()
+                End If
+            End Using
+        Catch
+        End Try
+        Try
+            Using k As RegistryKey = Registry.CurrentUser.OpenSubKey(CONFIG_PATH, False)
+                If k IsNot Nothing Then
+                    Dim v As Object = k.GetValue("TotpSecret")
+                    If v IsNot Nothing Then Return Convert.ToString(v).Trim()
+                End If
+            End Using
+        Catch
+        End Try
+        Return ""
+    End Function
+
     Friend Function TotpSecretOku(usbDir As String) As String
         Dim p As String = Path.Combine(usbDir, "payload", SECRET_FILE)
         If Not File.Exists(p) Then p = Path.Combine(usbDir, SECRET_FILE)

@@ -31,6 +31,12 @@ Public Class KurForm
     Private _btnSimdiKilitle As Button
     Private _btnSonrakiAcilis As Button
     Private _picQr As PictureBox
+    Private _pnlFark As Panel
+    Private _radMevcut As RadioButton
+    Private _radUsb As RadioButton
+    Private _lblQrHint As Label
+    Private _usbSecret As String = ""
+    Private _mevcutSecret As String = ""
     Private _calisiyor As Boolean = False
 
     Public Sub New(varsayilanHedef As String)
@@ -101,7 +107,7 @@ Public Class KurForm
             .SizeMode = PictureBoxSizeMode.StretchImage,
             .BackColor = Color.White,
             .BorderStyle = BorderStyle.FixedSingle}
-        Dim lblQrHint As New Label With {
+        _lblQrHint = New Label With {
             .Text = "Telefonunuzdaki Authenticator uygulamasına bu QR kodu okutarak TOTP'yi ekleyin. Secret'i kimseyle paylaşmayın; değiştirirseniz kurulumda kutudaki güncel değer kullanılır.",
             .ForeColor = Color.FromArgb(156, 163, 175),
             .Location = New Point(18, 200),
@@ -177,10 +183,36 @@ Public Class KurForm
             .BackColor = Color.FromArgb(31, 41, 55),
             .ForeColor = Color.White,
             .Enabled = False}
-        Controls.AddRange({lblBaslik, lblAlt, lblHedefEtiket, _txtHedef, _btnGozAt, lblTotpEtiket, _txtTotp, _btnYeniTotp, _picQr, lblQrHint, _lblDurum, _bar, _txtLog, _btnKur, _lblSecim, _btnSimdiKilitle, _btnSonrakiAcilis, _btnKapat})
+        _pnlFark = New Panel With {
+            .Location = New Point(18, 194),
+            .Size = New Size(560, 72),
+            .Anchor = AnchorStyles.Left Or AnchorStyles.Top Or AnchorStyles.Right,
+            .BackColor = Color.FromArgb(31, 41, 55),
+            .BorderStyle = BorderStyle.FixedSingle,
+            .Visible = False}
+        Dim lblFark As New Label With {
+            .Text = "Sistemde kurulu TOTP secret, USB'dekinden farklı. Hangisi kullanılsın?",
+            .Font = New Font("Segoe UI Semibold", 9.5F),
+            .ForeColor = Color.FromArgb(251, 191, 36),
+            .Location = New Point(10, 6),
+            .AutoSize = True}
+        _radMevcut = New RadioButton With {
+            .Text = "Mevcut kurulu secret'i koru (telefon kayıtları çalışmaya devam eder)",
+            .ForeColor = Color.White,
+            .Location = New Point(10, 28),
+            .AutoSize = True}
+        _radUsb = New RadioButton With {
+            .Text = "USB secret'ini kullan (telefonlara QR ile yeniden ekleyin)",
+            .ForeColor = Color.White,
+            .Location = New Point(10, 50),
+            .AutoSize = True}
+        _pnlFark.Controls.AddRange({lblFark, _radMevcut, _radUsb})
+        Controls.AddRange({lblBaslik, lblAlt, lblHedefEtiket, _txtHedef, _btnGozAt, lblTotpEtiket, _txtTotp, _btnYeniTotp, _picQr, _pnlFark, _lblQrHint, _lblDurum, _bar, _txtLog, _btnKur, _lblSecim, _btnSimdiKilitle, _btnSonrakiAcilis, _btnKapat})
         AddHandler _btnGozAt.Click, AddressOf BtnGozAt_Click
         AddHandler _btnYeniTotp.Click, AddressOf BtnYeniTotp_Click
         AddHandler _txtTotp.Leave, Sub() QrGuncelle()
+        AddHandler _radMevcut.CheckedChanged, AddressOf RadSecimChanged
+        AddHandler _radUsb.CheckedChanged, AddressOf RadSecimChanged
         AddHandler _btnKur.Click, AddressOf BtnKur_Click
         AddHandler _btnSimdiKilitle.Click, AddressOf BtnSimdiKilitle_Click
         AddHandler _btnSonrakiAcilis.Click, AddressOf BtnSonrakiAcilis_Click
@@ -199,13 +231,38 @@ Public Class KurForm
             _btnKapat.Enabled = True
         End If
 
-        ' Acilista USB'den okunan TOTP secret'i goster + QR kodunu uret.
-        Dim sec As String = Program.TotpSecretOku(usbDir)
-        If sec <> "" Then
-            _txtTotp.Text = sec
+        ' Acilista USB secret'ini goster; sistemdeki kurulu secret farkliysa secim sor.
+        _usbSecret = Program.TotpSecretOku(usbDir)
+        _mevcutSecret = Program.RegistryTotpOku()
+        If _usbSecret <> "" AndAlso _mevcutSecret <> "" AndAlso NormalizeSecret(_usbSecret) <> NormalizeSecret(_mevcutSecret) Then
+            _txtTotp.Text = _mevcutSecret
+            _pnlFark.Visible = True
+            _lblQrHint.Location = New Point(18, 274)
+            _radMevcut.Checked = True
+            LogEkleGui("Sistemde kurulu TOTP secret, USB'dekinden farkli bulundu. Varsayilan: mevcut korunuyor; isterseniz USB secret'ini secebilirsiniz.")
+        ElseIf _usbSecret <> "" Then
+            _txtTotp.Text = _usbSecret
             LogEkleGui("USB'den TOTP secret okundu (payload/totp-secret.txt). QR kodu telefon Authenticator'ina eklenebilir.")
+        ElseIf _mevcutSecret <> "" Then
+            _txtTotp.Text = _mevcutSecret
+            LogEkleGui("USB'de totp-secret.txt yok; sistemde kurulu TOTP secret kullanilacak.")
         Else
-            LogEkleGui("USB'de totp-secret.txt bulunamadi. 'Yeni Secret Uret' dugmesiyle olusturun veya elle yazin.")
+            LogEkleGui("USB'de totp-secret.txt bulunamadi ve sistemde kurulu secret yok. 'Yeni Secret Uret' dugmesiyle olusturun veya elle yazin.")
+        End If
+        QrGuncelle()
+    End Sub
+
+    Private Function NormalizeSecret(s As String) As String
+        Return s.Trim().Replace(" ", "").ToUpperInvariant().TrimEnd("="c)
+    End Function
+
+    Private Sub RadSecimChanged(sender As Object, e As EventArgs)
+        If _radMevcut.Checked Then
+            _txtTotp.Text = _mevcutSecret
+        ElseIf _radUsb.Checked Then
+            _txtTotp.Text = _usbSecret
+        Else
+            Return
         End If
         QrGuncelle()
     End Sub
@@ -263,6 +320,8 @@ Public Class KurForm
     End Function
 
     Private Sub BtnYeniTotp_Click(sender As Object, e As EventArgs)
+        _radMevcut.Checked = False
+        _radUsb.Checked = False
         _txtTotp.Text = YeniBase32Uret()
         QrGuncelle()
         LogEkleGui("Yeni TOTP secret uretildi; kurulumda kutudaki bu deger kullanilacak. QR kodu telefonunuzdaki Authenticator'a ekleyin.")
@@ -288,6 +347,8 @@ Public Class KurForm
         _btnGozAt.Enabled = False
         _txtHedef.ReadOnly = True
         _txtTotp.ReadOnly = True
+        _radMevcut.Enabled = False
+        _radUsb.Enabled = False
         _btnKapat.Enabled = False
         _bar.Style = ProgressBarStyle.Continuous
         _bar.Value = 0

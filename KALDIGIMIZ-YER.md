@@ -95,6 +95,10 @@
   degerini gosterir + QR uretir (otpauth://, QRCoder; telefona Authenticator
   ekleme onerisi yazili). "Yeni Secret Uret" 20 bayt rastgele Base32 yaratir;
   kurulumda kutudaki deger kullanilir (Program.TotpOverride > USB dosyasi).
+- Farkli secret secimi: sistemdeki kurulu TotpSecret (registry) USB'dekinden
+  farkliysa sihirbaz acilista sorar (panel): "Mevcut kurulu secret'i koru"
+  (varsayilan; telefon kayitlari calismaya devam eder) / "USB secret'ini
+  kullan" (QR telefona yeniden eklenmeli). Secim kutudaki degeri degistirir.
 - Bitis: program artik otomatik BASLATILMAZ. Kurulum sonrasi sihirbaz sorar:
   "Simdi Baslat ve Kilitle" (exe baslatilir) / "Sonraki Acilista Kilitle"
   (yalniz Run kayitlari; sonraki logon'da acilir ve kilitlenir).
