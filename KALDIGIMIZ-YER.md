@@ -88,6 +88,9 @@
 - Windows 11 x64: PlatformTarget x64, app.manifest (Win10/11 supportedOS,
   PerMonitorV2 DPI, longPathAware), PE subsystem GUI dogrulandi. Yukselme
   (runas) mantigi ayni. USB\kur.exe yeni GUI build ile yenilendi.
+- Simge: kur\kur.ico (tasarim: akilli tahta + ogretmen + kurulum rozeti
+  (turuncu disli/indirme), koyu lacivert zemin; kaynak kur\kur-icon.png).
+  vbproj ApplicationIcon ile gomulur, USB\kur.exe yenilendi.
 - oldur (watchdog once) -> .NET 10 kontrol/kurulum (2dk bekle-tekrar-dene)
   -> yedekle -> payload kopyala -> 2 Run kaydi -> version.txt AppVersion
   -> firewall 47820/TCP -> totp-secret.txt varsa secret yaz (opsiyonel;
