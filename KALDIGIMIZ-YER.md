@@ -91,6 +91,13 @@
 - Simge: kur\kur.ico (tasarim: akilli tahta + ogretmen + kurulum rozeti
   (turuncu disli/indirme), koyu lacivert zemin; kaynak kur\kur-icon.png).
   vbproj ApplicationIcon ile gomulur, USB\kur.exe yenilendi.
+- TOTP bolumu (2027.01.01): sihirbaz acilista USB payload/totp-secret.txt
+  degerini gosterir + QR uretir (otpauth://, QRCoder; telefona Authenticator
+  ekleme onerisi yazili). "Yeni Secret Uret" 20 bayt rastgele Base32 yaratir;
+  kurulumda kutudaki deger kullanilir (Program.TotpOverride > USB dosyasi).
+- Bitis: program artik otomatik BASLATILMAZ. Kurulum sonrasi sihirbaz sorar:
+  "Simdi Baslat ve Kilitle" (exe baslatilir) / "Sonraki Acilista Kilitle"
+  (yalniz Run kayitlari; sonraki logon'da acilir ve kilitlenir).
 - oldur (watchdog once) -> .NET 10 kontrol/kurulum (2dk bekle-tekrar-dene)
   -> yedekle -> payload kopyala -> 2 Run kaydi -> version.txt AppVersion
   -> firewall 47820/TCP -> totp-secret.txt varsa secret yaz (opsiyonel;

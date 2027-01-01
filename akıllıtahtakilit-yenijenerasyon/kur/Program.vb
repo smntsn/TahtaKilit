@@ -92,6 +92,8 @@ Module Program
     ' GUI (KurForm) tarafindan atanir: her log satiri pencereye de yansir.
     Public LogEkle As Action(Of String) = Nothing
     Public SonucKodu As Integer = 0
+    ' KurForm'daki metin kutusundan gelen secret (USB dosyasindan oncelikli).
+    Public TotpOverride As String = ""
 
     Friend Function Log(msg As String) As Boolean
         Dim line As String = $"[{DateTime.Now:HH:mm:ss}] {msg}"
@@ -248,7 +250,7 @@ Module Program
         Return True
     End Function
 
-    Private Function Base32Ok(s As String) As Boolean
+    Friend Function Base32Ok(s As String) As Boolean
         Const ALPH As String = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
         If s Is Nothing Then Return False
         Dim clean As String = s.TrimEnd("="c)
@@ -259,7 +261,29 @@ Module Program
         Return (clean.Length * 5 \ 8) >= 10
     End Function
 
+    Friend Function TotpSecretOku(usbDir As String) As String
+        Dim p As String = Path.Combine(usbDir, "payload", SECRET_FILE)
+        If Not File.Exists(p) Then p = Path.Combine(usbDir, SECRET_FILE)
+        If Not File.Exists(p) Then Return ""
+        Try
+            Return File.ReadAllText(p).Trim().Replace(" ", "").Replace(vbCrLf, "").Replace(vbLf, "").ToUpperInvariant()
+        Catch
+            Return ""
+        End Try
+    End Function
+
     Private Function TryInstallSecret(usbDir As String) As Boolean
+        If TotpOverride <> "" Then
+            Dim so As String = TotpOverride.Trim().Replace(" ", "").Replace(vbCrLf, "").Replace(vbLf, "").ToUpperInvariant()
+            If Base32Ok(so) Then
+                Using k As RegistryKey = ConfigAnahtari()
+                    k.SetValue("TotpSecret", so)
+                End Using
+                Log("TOTP secret sihirbazdan kuruldu.")
+                Return True
+            End If
+            Log("UYARI: Sihirbazdaki TOTP secret gecersiz (Base32, en az 16 karakter); USB dosyasina donuluyor.")
+        End If
         Dim p As String = Path.Combine(usbDir, "payload", SECRET_FILE)
         If Not File.Exists(p) Then p = Path.Combine(usbDir, SECRET_FILE)
         If Not File.Exists(p) Then
@@ -620,13 +644,7 @@ Module Program
         Log("4b/5 TOTP secret kontrolu...")
         TryInstallSecret(usbDir)
 
-        Log("5/5 Program baslatiliyor...")
-        Try
-            Process.Start(Path.Combine(target, MAIN_EXE))
-        Catch ex As Exception
-            Log($"HATA: Program baslatilamadi: {ex.Message}")
-            Return 1
-        End Try
+        Log("5/5 Program otomatik baslatilmadi; sihirbazdan secim yapilacak (simdi baslat ve kilitle / sonraki acilista kilitle).")
 
         Log("Kurulum tamamlandi.")
         Return 0
