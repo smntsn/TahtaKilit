@@ -246,7 +246,7 @@ Module AgGuncelleme
     Private Function PingYaniti() As String
         Return JsonSerializer.Serialize(New Dictionary(Of String, Object) From {
             {"ok", True}, {"msg", "v" & MevcutSurum()},
-            {"model", CihazModel()}, {"panel", PanelBilgi()}})
+            {"model", CihazModel()}, {"panel", PanelBilgi()}, {"touch", Dokunmatik.Saglik()}})
     End Function
 
     ' Hata kodlari (controller teshisi icin, kilit.log'a "zaman|kod|detay" yazar):

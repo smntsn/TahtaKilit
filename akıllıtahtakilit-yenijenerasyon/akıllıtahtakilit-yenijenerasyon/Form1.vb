@@ -245,6 +245,7 @@ Public Class Form1
     Private WithEvents BtnToggleClock As New Button()
     Private WithEvents BtnDosyaAlGoruntule As New Button()
     Private WithEvents BtnToggleWeather As New Button()
+    Private WithEvents BtnKalibrasyon As New Button()
     Private WithEvents BtnSaatKontrol As New Button()
     Private _saatKontrolSuruyor As Boolean = False
     Private _otomatikSaatKontrol As Boolean = False
@@ -389,6 +390,7 @@ Public Class Form1
         CalculateScaleFactor()
         CalculateAppVersion()
         AnahtarKorumasi.Koru()
+        Dokunmatik.BaslangicKaydi()
         AgGuncelleme.HataKaydet("E423", "acilis t3 olcek/surum (" & _acilisSw.ElapsedMilliseconds & "ms)")
         _videoDestekli = VideoDestekVar()
         AgGuncelleme.HataKaydet("E423", "baslangic: _videoDestekli=" & _videoDestekli.ToString() & " LibVLCSharp.dll=" & File.Exists(Path.Combine(Application.StartupPath, "LibVLCSharp.dll")).ToString() & " libvlc.dll=" & File.Exists(Path.Combine(Application.StartupPath, "libvlc", "win-x64", "libvlc.dll")).ToString())
@@ -1387,6 +1389,18 @@ Public Class Form1
             .Cursor = Cursors.Hand
         End With
 
+        With BtnKalibrasyon
+            .Text = "🎯 Kalibrasyon"
+            .BackColor = Color.FromArgb(26, 36, 58)
+            .ForeColor = Color.FromArgb(222, 231, 246)
+            .FlatStyle = FlatStyle.Flat
+            .FlatAppearance.BorderColor = Color.FromArgb(60, 76, 108)
+            .FlatAppearance.BorderSize = 1
+            .Size = New Size(S(150), S(35))
+            .Cursor = Cursors.Hand
+            .Visible = False
+        End With
+
         With BtnSaatKontrol
             .Text = "🕐 Saat Kontrol"
             .BackColor = Color.FromArgb(26, 36, 58)
@@ -1575,6 +1589,7 @@ Public Class Form1
         Me.Controls.Add(BtnDosyaAlGoruntule)
         Me.Controls.Add(BtnToggleWeather)
         Me.Controls.Add(BtnSaatKontrol)
+        Me.Controls.Add(BtnKalibrasyon)
         Me.Controls.Add(BtnSetupTotp)
         Me.Controls.Add(PnlPassword)
         Me.Controls.Add(WbMarquee)
@@ -1662,6 +1677,7 @@ Public Class Form1
         VideoSureGuncelle()
         _saatSayac += 1
         If _saatSayac = 1 OrElse _saatSayac Mod 30 = 0 Then IPGuncelle()
+        If _saatSayac Mod 60 = 0 Then Dokunmatik.BekciKontrol()
         ' Sessiz saat denetimi: acilista 60sn bekle (ag otursun), sonra 5dk'da bir.
         ' Fark buyukse buton gorunur olur, degilse gizli kalir.
         If _saatSayac = 60 OrElse (_saatSayac > 60 AndAlso _saatSayac Mod 300 = 0) Then OtomatikSaatKontrol()
@@ -2062,6 +2078,10 @@ Public Class Form1
         BtnDosyaAlGoruntule.Width = BtnToggleClock.Width
         BtnDosyaAlGoruntule.Height = BtnToggleClock.Height
         BtnDosyaAlGoruntule.Location = New Point(Me.ClientSize.Width - BtnDosyaAlGoruntule.Width - S(10), BtnToggleClock.Top - BtnDosyaAlGoruntule.Height - S(6))
+        BtnKalibrasyon.Width = BtnDosyaAlGoruntule.Width
+        BtnKalibrasyon.Height = BtnDosyaAlGoruntule.Height
+        BtnKalibrasyon.Location = New Point(Me.ClientSize.Width - BtnKalibrasyon.Width - S(10), BtnDosyaAlGoruntule.Top - BtnKalibrasyon.Height - S(6))
+        BtnKalibrasyon.Visible = IsScreenLocked AndAlso Dokunmatik.HancerKurulu()
 
         Dim devButtonStartY As Integer = BtnSaatKontrol.Bottom + S(20)
         BtnKapat.Location = New Point(Me.ClientSize.Width - BtnKapat.Width - S(10), devButtonStartY)
@@ -4560,6 +4580,59 @@ Public Class Form1
         PnlPassword.Visible = False
         HavaEfektiGuncelle()
         AdjustControlPositions()
+    End Sub
+
+    ' Kalibrasyon: kilit acilmadan vendor aracini calistirir (kilit formu
+    ' gecici gizlenir, arac bitince geri doner). E425 log.
+    Private Sub BtnKalibrasyon_Click(sender As Object, e As EventArgs) Handles BtnKalibrasyon.Click
+        If Not IsScreenLocked Then Exit Sub
+        Dim yol As String = Dokunmatik.KalibrasyonYolu()
+        If yol = "" Then
+            AgGuncelleme.HataKaydet("E425", "kalibrasyon araci bulunamadi")
+            MessageBox.Show(Me, "Kalibrasyon programı bulunamadı.", "Tahta Kilit", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            Exit Sub
+        End If
+        Dim islem As Process = Nothing
+        Try
+            Dim psi As New ProcessStartInfo(yol) With {
+                .UseShellExecute = True,
+                .Verb = "runas",
+                .WorkingDirectory = Path.GetDirectoryName(yol)}
+            islem = Process.Start(psi)
+        Catch ex As Exception
+            AgGuncelleme.HataKaydet("E425", "kalibrasyon baslatilamadi: " & ex.Message)
+            MessageBox.Show(Me, "Kalibrasyon başlatılamadı: " & ex.Message, "Tahta Kilit", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            Exit Sub
+        End Try
+        If islem Is Nothing Then Exit Sub
+        AgGuncelleme.HataKaydet("E425", "kalibrasyon baslatildi: " & yol)
+        TimerHavaEfekti.Stop()
+        Me.Visible = False
+        Task.Run(Sub()
+                     Try
+                         islem.WaitForExit()
+                     Catch
+                     End Try
+                     Try
+                         islem.Dispose()
+                     Catch
+                     End Try
+                     Try
+                         Me.BeginInvoke(Sub()
+                                            Me.Visible = True
+                                            Me.TopMost = True
+                                            Me.BringToFront()
+                                            Try
+                                                NativeMethods.SetForegroundWindow(Me.Handle)
+                                            Catch
+                                            End Try
+                                            AdjustControlPositions()
+                                            HavaEfektiGuncelle()
+                                            AgGuncelleme.HataKaydet("E425", "kalibrasyon bitti, kilit ekrani dondu")
+                                        End Sub)
+                     Catch
+                     End Try
+                 End Sub)
     End Sub
 
     ' --- Diğer Yardımcılar ---

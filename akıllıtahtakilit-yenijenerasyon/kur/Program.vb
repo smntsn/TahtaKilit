@@ -13,6 +13,7 @@ Imports System.Security.Principal
 Imports System.Security.AccessControl
 Imports Microsoft.Win32
 Imports System.Windows.Forms
+Imports System.Text.RegularExpressions
 
 Module Program
     Private Const APP_NAME As String = "Security-BackgroundService"
@@ -294,6 +295,51 @@ Module Program
         End Try
     End Function
 
+    ' Dokunmatik USB aygitinin uyku/guc tasarrufuyla dusmesini engelle:
+    ' HID touch aygitlarinin VID&PID token'inden USB anahtarini bul, Device Parameters
+    ' altina SelectiveSuspendEnabled=0 yaz. Bulunamazsa sessizce atlar.
+    Private Function TouchSuspendKapat() As Integer
+        Dim sayac As Integer = 0
+        Try
+            Using kok As RegistryKey = Registry.LocalMachine.OpenSubKey("SYSTEM\CurrentControlSet\Enum\HID")
+                If kok Is Nothing Then Return 0
+                For Each devKey As String In kok.GetSubKeyNames()
+                    Dim m As Match = Regex.Match(devKey, "VID_[0-9A-Fa-f]{4}&PID_[0-9A-Fa-f]{4}")
+                    If Not m.Success Then Continue For
+                    Dim dokunmatik As Boolean = False
+                    Using dk As RegistryKey = kok.OpenSubKey(devKey)
+                        If dk IsNot Nothing Then
+                            For Each inst As String In dk.GetSubKeyNames()
+                                Using ik As RegistryKey = dk.OpenSubKey(inst)
+                                    If ik Is Nothing Then Continue For
+                                    Dim dd As String = Convert.ToString(ik.GetValue("DeviceDesc")).ToLowerInvariant()
+                                    If dd.Contains("dokunmatik") OrElse dd.Contains("touch") Then dokunmatik = True
+                                End Using
+                            Next
+                        End If
+                    End Using
+                    If Not dokunmatik Then Continue For
+                    Using usb As RegistryKey = Registry.LocalMachine.OpenSubKey("SYSTEM\CurrentControlSet\Enum\USB")
+                        If usb Is Nothing Then Continue For
+                        For Each uk As String In usb.GetSubKeyNames()
+                            If Not uk.StartsWith(m.Value, StringComparison.OrdinalIgnoreCase) Then Continue For
+                            Try
+                                Using dp As RegistryKey = usb.CreateSubKey(uk & "\Device Parameters")
+                                    dp.SetValue("SelectiveSuspendEnabled", 0, RegistryValueKind.DWord)
+                                End Using
+                                sayac += 1
+                            Catch
+                            End Try
+                        Next
+                    End Using
+                Next
+            End Using
+        Catch ex As Exception
+            Log($"UYARI: Dokunmatik USB uyku korumasi uygulanamadi: {ex.Message}")
+        End Try
+        Return sayac
+    End Function
+
     Private Function TryInstallSecret(usbDir As String) As Boolean
         If TotpOverride <> "" Then
             Dim so As String = TotpOverride.Trim().Replace(" ", "").Replace(vbCrLf, "").Replace(vbLf, "").ToUpperInvariant()
@@ -561,6 +607,16 @@ Module Program
             End If
         Catch ex As Exception
             Log($"UYARI: Surum yazilamadi: {ex.Message}")
+        End Try
+        Try
+            Dim nTouch As Integer = TouchSuspendKapat()
+            If nTouch > 0 Then
+                Log($"Dokunmatik USB uyku korumasi uygulandi ({nTouch} aygit).")
+            Else
+                Log("Dokunmatik USB aygiti bulunamadi, uyku korumasi atlandi.")
+            End If
+        Catch ex As Exception
+            Log($"UYARI: Dokunmatik uyku korumasi: {ex.Message}")
         End Try
         ' Bayat ACL'li update.log kalmissa sil (yeni log ogrenci yazabilsin).
         Try

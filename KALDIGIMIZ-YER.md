@@ -244,6 +244,16 @@ efekt OnPaintBackground'da arka planin ustune, kontrollerin altina cizilir
 (seffaf kontrollerde de gorunur bozulmaz). Efekt yalnizca hava durumu
 aciksa + kilitliyken + mod!=2 (projeksiyon) calisir; pad acikken ve kilit
 acilinca timer durur. Kapatma: registry AnimasyonKapali=1.
+Dokunmatik sagligi (2027.01.01, HNC/Hancer): Dokunmatik.vb - Hancer dizini
+(Program Files (x86)\Hancer BoardV1.0), TouchServer sureci, WMI HID touch
+tespiti; ping'e touch=OK/TSYOK/HIDYOK/YOK alani. Bekci 60sn'de bir:
+TouchServer olu ise RunServer/TouchServer baslatilir (E425). Cozunurluk
+baseline TouchCalRes registry'de; degisirse E425 uyarisi. Kilit ekraninda
+"Kalibrasyon" dugmesi (yalniz Hancer kurulu+kilitliyken gorunur): kilit
+acilmadan servertool\Cal2.exe (yoksa Cal.exe) yukseltilmis baslatilir,
+kilit formu gecici gizlenir, bitince doner (E425 log). kur: HID touch
+USB aygitlarina SelectiveSuspendEnabled=0 yazar. VM'de dogrulandi:
+ping model="VMware, Inc. VMware20,1" panel="" touch="OK" (panel VM'de EDID yok).
 
 - Not: eski "karar penceresi (Kilit Ekranda Goster / Belgelere Kaydet / ...)"
   maddesi gecersiz; dosyalar OTOMATIK oturum kullanicisinin Belgeler'ine kaydedilir,
