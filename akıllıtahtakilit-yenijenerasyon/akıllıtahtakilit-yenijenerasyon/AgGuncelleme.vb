@@ -821,6 +821,10 @@ Module AgGuncelleme
             End Using
         Catch
         End Try
+        Try
+            AnahtarKorumasi.KoruZorla()
+        Catch
+        End Try
         HataKaydet("E411", "guncelleme devrediliyor v" & ver)
         Dim devir = AjanaDevret(ver, zipYolu, sha, hedef)
         If Not devir.ok Then

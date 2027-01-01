@@ -199,6 +199,13 @@ dogrulanir -> ayni ajana devir hatti (AgGuncelleme.Uygula). Kapatma: registry
 GithubGuncellemeKapali=1. Release zip'inde yedek.dat/totp-secret/log OLMAZ.
 NOT: updater'siz eski tahta surumleri bunu yapamaz; updater'li surum bir kez
 controller/USB ile yuklenmeli, sonrasi kendiliginden gelir.
+Anahtarlar release paketine GOMULMEZ; tahta bunlari kendi sisteminden alir
+(AnahtarKorumasi.vb, E424 log, deger loglanmaz): acilista + her devirden once
+etkin deger registry'ye kalici yazilir (TotpSecret / WeatherApiKey). Registry
+bossa ajan backup-* ve kur'un *-eski-* klasorlerindeki eski dll taranir
+(TOTP: XOR+Base64 gomulu sabit cozulup Base32 dogrulanir; Weather: 32 kucuk
+hex token). Tekil aday yoksa hicbir sey yazilmaz. Hava durumu API anahtari
+artik registry WeatherApiKey'den okunur (yoksa gomulu).
 
 - Not: eski "karar penceresi (Kilit Ekranda Goster / Belgelere Kaydet / ...)"
   maddesi gecersiz; dosyalar OTOMATIK oturum kullanicisinin Belgeler'ine kaydedilir,

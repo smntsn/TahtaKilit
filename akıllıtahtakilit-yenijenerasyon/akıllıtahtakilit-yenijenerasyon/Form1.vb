@@ -48,7 +48,7 @@ Public Class Form1
 
     Private _hookID As IntPtr = IntPtr.Zero
     Private _proc As NativeMethods.LowLevelKeyboardProc = AddressOf HookCallback
-    Private Const API_KEY As String = ""
+    Friend Const API_KEY As String = ""
     Private Const DEFAULT_CITY As String = "İznik, TR"
     Private Const REGISTRY_PATH As String = "Software\AkilliTahtaKilit"
     Private Const RUN_KEY As String = "SOFTWARE\Microsoft\Windows\CurrentVersion\Run"
@@ -377,6 +377,7 @@ Public Class Form1
 
         CalculateScaleFactor()
         CalculateAppVersion()
+        AnahtarKorumasi.Koru()
         AgGuncelleme.HataKaydet("E423", "acilis t3 olcek/surum (" & _acilisSw.ElapsedMilliseconds & "ms)")
         _videoDestekli = VideoDestekVar()
         AgGuncelleme.HataKaydet("E423", "baslangic: _videoDestekli=" & _videoDestekli.ToString() & " LibVLCSharp.dll=" & File.Exists(Path.Combine(Application.StartupPath, "LibVLCSharp.dll")).ToString() & " libvlc.dll=" & File.Exists(Path.Combine(Application.StartupPath, "libvlc", "win-x64", "libvlc.dll")).ToString())
@@ -4640,14 +4641,15 @@ Public Class Form1
     End Function
 
     Private Async Function GetWeatherAsync(city As String) As Task
-        If API_KEY = "" OrElse API_KEY = "YOUR_OPENWEATHERMAP_API_KEY" Then
+        Dim anahtar As String = AnahtarKorumasi.WeatherApiKeyAl()
+        If anahtar = "" OrElse anahtar = "YOUR_OPENWEATHERMAP_API_KEY" Then
             Exit Function
         End If
         If _weatherLoading Then Exit Function
         _weatherLoading = True
         Const BASE_URL As String = "https://api.openweathermap.org/data/2.5/forecast"
         Try
-            Dim url As String = $"{BASE_URL}?q={Uri.EscapeDataString(city)}&appid={API_KEY}&units=metric&lang=tr"
+            Dim url As String = $"{BASE_URL}?q={Uri.EscapeDataString(city)}&appid={anahtar}&units=metric&lang=tr"
             Using response As HttpResponseMessage = Await client.GetAsync(url).ConfigureAwait(False)
                 If Not response.IsSuccessStatusCode Then Exit Function
                 Dim jsonString As String = Await response.Content.ReadAsStringAsync().ConfigureAwait(False)
