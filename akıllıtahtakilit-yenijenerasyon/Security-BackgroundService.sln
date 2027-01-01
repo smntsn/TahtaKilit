@@ -1,0 +1,49 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 18
+VisualStudioVersion = 18.0.11222.15 d18.0
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{F184B08F-C81C-45F6-A57F-5ABD9991F28F}") = "Security-BackgroundService", "akıllıtahtakilit-yenijenerasyon\Security-BackgroundService.vbproj", "{EE1CA871-19C5-4093-8B01-7A9DEFC0FE87}"
+EndProject
+Project("{F184B08F-C81C-45F6-A57F-5ABD9991F28F}") = "keepalive", "keepalive\keepalive.vbproj", "{F7B89284-47AC-4588-A0A5-2E523324CFF6}"
+EndProject
+Project("{F184B08F-C81C-45F6-A57F-5ABD9991F28F}") = "kur", "kur\kur.vbproj", "{D59DF2C9-5B9F-4FFA-AA89-B1784D309D55}"
+EndProject
+Project("{F184B08F-C81C-45F6-A57F-5ABD9991F28F}") = "TahtaController", "TahtaController\TahtaController.vbproj", "{D9C8414F-8C3D-485F-AF97-2B07B17962A3}"
+EndProject
+Project("{F184B08F-C81C-45F6-A57F-5ABD9991F28F}") = "TahtaAgent", "TahtaAgent\TahtaAgent.vbproj", "{953DC755-13EF-474E-B96A-FDA41FC77A6A}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{EE1CA871-19C5-4093-8B01-7A9DEFC0FE87}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{EE1CA871-19C5-4093-8B01-7A9DEFC0FE87}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{EE1CA871-19C5-4093-8B01-7A9DEFC0FE87}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{EE1CA871-19C5-4093-8B01-7A9DEFC0FE87}.Release|Any CPU.Build.0 = Release|Any CPU
+		{F7B89284-47AC-4588-A0A5-2E523324CFF6}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F7B89284-47AC-4588-A0A5-2E523324CFF6}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F7B89284-47AC-4588-A0A5-2E523324CFF6}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F7B89284-47AC-4588-A0A5-2E523324CFF6}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D59DF2C9-5B9F-4FFA-AA89-B1784D309D55}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D59DF2C9-5B9F-4FFA-AA89-B1784D309D55}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D59DF2C9-5B9F-4FFA-AA89-B1784D309D55}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D59DF2C9-5B9F-4FFA-AA89-B1784D309D55}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D9C8414F-8C3D-485F-AF97-2B07B17962A3}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D9C8414F-8C3D-485F-AF97-2B07B17962A3}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D9C8414F-8C3D-485F-AF97-2B07B17962A3}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D9C8414F-8C3D-485F-AF97-2B07B17962A3}.Release|Any CPU.Build.0 = Release|Any CPU
+		{953DC755-13EF-474E-B96A-FDA41FC77A6A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{953DC755-13EF-474E-B96A-FDA41FC77A6A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{953DC755-13EF-474E-B96A-FDA41FC77A6A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{953DC755-13EF-474E-B96A-FDA41FC77A6A}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {14E23782-81BB-413F-B1DC-AF61F690E424}
+	EndGlobalSection
+EndGlobal

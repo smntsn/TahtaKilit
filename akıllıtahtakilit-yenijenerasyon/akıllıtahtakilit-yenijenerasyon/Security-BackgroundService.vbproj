@@ -1,0 +1,54 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows7.0</TargetFramework>
+    <RootNamespace>akıllıtahtakilit_yenijenerasyon</RootNamespace>
+    <StartupObject>Sub Main</StartupObject>
+    <UseWindowsForms>true</UseWindowsForms>
+    <MyType>WindowsForms</MyType>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Import Include="System.Data" />
+    <Import Include="System.Drawing" />
+    <Import Include="System.Windows.Forms" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Update="My Project\Application.Designer.vb">
+      <DesignTime>True</DesignTime>
+      <AutoGen>True</AutoGen>
+      <DependentUpon>Application.myapp</DependentUpon>
+    </Compile>
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="My Project\Application.myapp">
+      <Generator>MyApplicationCodeGenerator</Generator>
+      <LastGenOutput>Application.Designer.vb</LastGenOutput>
+    </None>
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="LibVLCSharp" Version="3.10.2" />
+    <PackageReference Include="LibVLCSharp.WinForms" Version="3.10.2" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4258.31" />
+    <PackageReference Include="QRCoder" Version="1.8.1" />
+    <PackageReference Include="VideoLAN.LibVLC.Windows" Version="3.0.24" />
+  </ItemGroup>
+
+  <!-- keepalive ciktisini ana exe yanina kopyala: StartWatchdog keepalive.exe'yi burada arar -->
+  <Target Name="CopyKeepalive" AfterTargets="Build">
+    <MSBuild Projects="..\keepalive\keepalive.vbproj" Properties="Configuration=$(Configuration)" Targets="Build" />
+    <ItemGroup>
+      <KeepaliveFiles Include="..\keepalive\bin\$(Configuration)\net10.0\keepalive.exe" />
+      <KeepaliveFiles Include="..\keepalive\bin\$(Configuration)\net10.0\keepalive.dll" />
+      <KeepaliveFiles Include="..\keepalive\bin\$(Configuration)\net10.0\keepalive.runtimeconfig.json" />
+      <KeepaliveFiles Include="..\keepalive\bin\$(Configuration)\net10.0\keepalive.deps.json" />
+    </ItemGroup>
+    <Copy SourceFiles="@(KeepaliveFiles)" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" ContinueOnError="true" />
+  </Target>
+
+</Project>

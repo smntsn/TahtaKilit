@@ -1,0 +1,35 @@
+# Derleme çıktıları (yeniden üretilebilir)
+[Bb]in/
+[Oo]bj/
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Yayın profili çıktıları
+*.publish/
+PublishProfiles/
+
+# Dağıtım çıktıları (USB-HAZIRLA.ps1 ile yeniden üretilir)
+USB/
+
+# Gizli operasyonel dosyalar (asla commitlenmez)
+OKUL-SECRET.txt
+totp-secret.txt
+secret.dat
+boards.json
+duyuru-taslak.json
+yedek.dat
+yedek-dagitim/
+TahtaKilit-eski-*/
+*.log
+kur-log.txt
+*.zip
+
+# İşletim sistemi
+Thumbs.db
+Desktop.ini
+.tmp.driveupload/

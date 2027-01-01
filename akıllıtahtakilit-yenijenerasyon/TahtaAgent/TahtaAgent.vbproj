@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>TahtaAgent</RootNamespace>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <AssemblyName>TahtaAgent</AssemblyName>
+    <!-- Hedefte .NET yokken de calismali: tek dosya, bagimsiz -->
+    <SelfContained>true</SelfContained>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PublishSingleFile>true</PublishSingleFile>
+    <PublishTrimmed>false</PublishTrimmed>
+  </PropertyGroup>
+
+</Project>

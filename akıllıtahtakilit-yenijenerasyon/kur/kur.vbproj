@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>kur</RootNamespace>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <AssemblyName>kur</AssemblyName>
+    <!-- kur hedef makinede .NET yokken de calismali: tek dosya, bagimsiz -->
+    <SelfContained>true</SelfContained>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PublishSingleFile>true</PublishSingleFile>
+    <PublishTrimmed>false</PublishTrimmed>
+  </PropertyGroup>
+
+</Project>

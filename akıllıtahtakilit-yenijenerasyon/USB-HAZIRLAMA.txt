@@ -1,0 +1,106 @@
+KURULUM USB'SI HAZIRLAMA (kur.exe ile tahta kurulumu)
+====================================================
+
+1. USB DIZIN YAPISI (harfi harfine boyle olmali)
+------------------------------------------------
+USB:\
+  kur.exe                  (tek dosya, bagimsiz: .NET'siz makinede calisir, ~70 MB)
+  TahtaAgent.exe           (kurtarma ajaninin kurulum kopyasi, ~70 MB)
+  TahtaController.exe      (ogretmen PC araci, tek dosya bagimsiz, ~110 MB)
+  payload\
+    Security-BackgroundService.exe
+    Security-BackgroundService.dll
+    Security-BackgroundService.runtimeconfig.json
+    Security-BackgroundService.deps.json
+    QRCoder.dll          (QR uretimi; payload'da sart, yoksa kilit ekrani coker)
+    keepalive.exe
+    keepalive.dll
+    keepalive.runtimeconfig.json
+    keepalive.deps.json
+    yedek.dat          (tuketilMEMIS sifir havuz!)
+    ayarlar.txt          (kullanilmiyor; birakildi)
+
+2. DOSYALAR NEREDEN ALINIR (otomatik: USB-HAZIRLA.ps1 yapar)
+----------------------------------------------------------
+- kur.exe      : kur\bin\Release\net10.0-windows\win-x64\publish\ (tek dosya)
+- payload\*  : akıllıtahtakilit-yenijenerasyon\akıllıtahtakilit-yenijenerasyon\bin\Release\net10.0-windows7.0\
+               (yedek.dat HARIC hepsi aynen kopyalanir)
+
+3. YASAKLAR (USB'ye KONULMAZ)
+-----------------------------
+- yedek-dagitim\*.txt  -> duz metin 1000 kod! Sadece kagida basilir, tahtaya gitmez.
+- OKUL-SECRET.txt      -> tahtaya gitmez, idarede muhurlu durur.
+- kilit.log, *.pdb     -> gereksiz.
+- yedek.dat KURALI     -> her dagitimda SIFIR uretilmis olacak. Testte kod
+  girilen klasorden kopyalanirsa tukenmis kodlarla dagitim yapilir!
+
+3b. OTOMATIK SECRET (opsiyonel, kurulumu hizlandirir)
+----------------------------------------------------
+- payload\totp-secret.txt (veya USB kokunde) adinda duz metin dosya varsa,
+  kur.exe icindeki secreti dogrulayip tahta registry'sine yazar.
+  Dosya tahtaya KOPYALANMAZ (sadece okunur).
+- Dosya yoksa: kilit ekranindaki TOTP KURULUMU dugmesiyle manuel girilir.
+- DIKKAT: bu dosyayi USB'ye ELINLE koyarsin (USB-HAZIRLA.ps1 asla otomatik
+  koymaz). Isin bitince bellekten sil.
+- Icinde yalnizca secret satiri olmali, ornek:
+  VTWSENGBWO5V3MNYAG2LE4QIC7CDAJRN
+
+3. Hedef makinede sıra (tahta basinda, ~2 dakika): TOTP + yedek kod, USB anahtar YOK
+--------------------------------------------------------------------------------
+1. Saat/tarih dogru mu bak (yanlis ise TOTP tutmaz) + internet var mi.
+2. kur.exe calistir -> UAC onayla -> konsolda 5/5 + "tamamlandi".
+
+4b. ANTIVIRUS DISLAMALARI (sart! yoksa uzaktan guncelleme sessizce olur)
+- Belirti: controller "TAMAM" der, tahtada E411 gorunur ama surum degismez;
+  staging (C:\ProgramData\AkilliTahtaKilit\update) bos, update.log bayat kalir.
+  Sebep: AV, paket.zip + apply-update.bat'i karantinaya almistir.
+- kur.exe Defender dislamalarini kendisi ekler (3 klasor: program, ajan,
+  ProgramData\AkilliTahtaKilit). kur-log.txt'te "Dislama eklendi" satirlari
+  gorunmuyorsa: Windows Guvenligi -> Virüs ve tehdit korumasi -> Ayarlari
+  yönet -> Dislamalar -> Klasor ekle (yukaridaki 3 yol).
+- Bitdefender/ucuncu-parti AV varsa ayni 3 klasoru elle dislayin.
+3. Kilit ekranindaki sari "TOTP KURULUMU BASLAT" dugmesine bas -> secret gir
+   (OKUL-SECRET.txt'ten veya Rastgele Uret) -> Kaydet.
+4. Kilit ekrani mesaji: "Authenticator kodunu veya yedek kodu girin".
+   Authenticator + bir yedek kod ile acilis testi yap. Bitti.
+
+5. KUR NE YAPAR (ozet)
+----------------------
+- Eski keepalive + ana programi oldurur, .NET 10 yoksa indirip kurar,
+  eski klasoru hedef-eski-TARIH diye yedekler, payload'i kopyalar
+  (tahtadaki yedek.dat tuketilmisse korur), 3 Run kaydi yazar
+  (AkilliTahtaKilit + AkilliTahtaKeepAlive + AkilliTahtaAgent),
+  firewall 47820+47821/TCP + dosya-alma urlacl (47822/u) ekler,
+  programi baslatir.
+
+6. UZAKTAN GUNCELLEME (TahtaController.exe, ogretmen PC)
+-------------------------------------------------------
+- Controller: tahta listesi (boards.json) + alt ag tarama (47820) +
+  surum yoklama (eski otomatik isaretlenir) + toplu gonderim.
+- Secret bir kez girilir, DPAPI ile sifreli saklanir (secret.dat).
+- Paket kaynagi: USB\payload + version.txt (controller acilista otomatik bulur:
+  exe yanindaki payload, ust klasorler ve takili bellekler taranir; eksik
+  dosya varsa hangisi oldugu yazilir).
+- Tahta tarafi dinleyici: AgGuncelleme.vb (TCP 47820, HMAC imzali push).
+
+7. RECOVER - komple yazilim kurtarma (TahtaAgent, 47821/TCP)
+-----------------------------------------------------------
+- Biri %ProgramFiles%\AkilliTahtaKilit klasorunu silerse normal guncelleme
+  islemez (dinleyici olecek cunku). Bunun icin ayri klasorde yasayan kucuk
+  bir ajan var: %ProgramFiles%\TahtaKilitAgent\TahtaAgent.exe (kur.exe kurar,
+  Run kaydi AkilliTahtaKeepAlive benzeri AkilliTahtaAgent, firewall 47821/TCP).
+- Controller: liste Ajan sutunu gosterir (Var/Yok). Uygulama ulasilamazken
+  ajan varsa satir "UYGULAMA YOK (kurtarilabilir)" olur.
+- Secilileri Kurtar: ayni paketi ajan portuna gonderir (surum kontrolu YOK,
+  tamir amacli her zaman kurulur). Ajan hedefi bastan kurar: dosyalar + 2 Run
+  kaydi + AppVersion + firewall + Users:RX, sonra programi baslatir.
+  Klasor silinmisse yedek.dat paketteki sifir havuzdan gelir (tuketilmis kodlar
+  o tahtada sifirlanir, bilinmeli).
+- OTOMATIK ONARIM: ajan ayrica 30sn'de kritik dosyalari (2 exe + 2 dll +
+  version.txt) denetler; eksigi stash.zip'ten geri yazar (yedek.dat varsa ezilmez).
+  Stash her taze pakette yenilenir (bayat dosya geri yuklenmez). Controller
+  Ajan sutununda stash surumunu de gosterir ("Var (v...)").
+- Sartlar: ajan ayakta + registry secret duruyor olmali. Ajan kullanici
+  baglaminda calisir; yazabilmesi icin kur.exe hedef klasore Users:Modify verir.
+- Test (bu PC): klasor silindi -> ajan "app:yok" -> recover -> 11 dosya +
+  AppVersion + app/watchdog ayakta. DOGRULANDI.
